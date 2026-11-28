@@ -365,6 +365,7 @@ internal partial class DRK
     {
         public bool TryGetAction(Combo flags, ref uint action, bool? _)
         {
+            if (Engine.TankDefense.Managed) return Engine.TankDefense.TrySelect(ref action);
             #region Variables
 
             var preset = flags.HasFlag(Combo.ST)

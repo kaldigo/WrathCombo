@@ -92,7 +92,9 @@ internal partial class GNB : Tank
         advanced = 1 << 1
     }
 
-    private static bool TryUseMits(RotationMode rotationFlags, ref uint actionID) => CanUseNonBossMits(rotationFlags, ref actionID) || CanUseBossMits(rotationFlags, ref actionID);
+    private static bool TryUseMits(RotationMode rotationFlags, ref uint actionID) => Engine.TankDefense.Managed
+        ? Engine.TankDefense.TrySelect(ref actionID)
+        : CanUseNonBossMits(rotationFlags, ref actionID) || CanUseBossMits(rotationFlags, ref actionID);
 
     private static bool CanUseNonBossMits(RotationMode rotationFlags, ref uint actionID)
     {

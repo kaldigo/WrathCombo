@@ -1,5 +1,19 @@
 # Rotation review implementation and acceptance
 
+## Tank defensive coverage follow-up — 28 November 2026
+
+The earlier incoming-damage milestone did not include a complete ordinary tank-pressure trigger or automatic short-defense policy. This follow-up implements the authorized RSR-derived behavior for managed PLD/WAR/DRK/GNB. It does not add field-operation level/threat prediction or gaze changes.
+
+One per-frame snapshot counts actual attackers and close attackers, independently of the selected offensive target and boss classification. Two close attackers can trigger defense at full HP. Ordinary low-health pressure and attributed marked/known casts also trigger defense. Unmarked non-interruptible casts must explicitly target the player. An unattributed global BossMod buster timer is not guessed to mean self damage.
+
+The automatic runner evaluates defense before pulling/target acquisition; ST/AoE providers share the policy and do not repeat that automatic evaluation in the same frame. Rejected submission permits the runner to continue. Every selected defense publishes an explicit self recipient through existing native proposal/execution checks. Readiness, locks, action exclusions, synced availability and manual action ownership remain authoritative.
+
+Auto protection owns short mitigation, secondary/staggered major defenses, Reprisal and useful party shields. The inherited `TankShortDefenses` permission defaults on and also controls Bloodwhetting's separate self-care use. Auto support plus `TankSelfRecovery` owns Aurora below 90%, Bloodwhetting below 70% under close attack, and Equilibrium/Thrill below 60%. These are ordinary recovery thresholds, not lethal-hit prediction. Manual short-defense/recovery buttons remain usable; invulnerability stays manual. Configured pack Arm's Length remains a fallback and is not newly enabled.
+
+PLD may spend capped Oath while attacked; DRK retains native TBN MP/readiness checks. Existing coverage, recent use and major-cooldown spacing avoid a cooldown dump. Attributed urgent hits/critical health can justify extra coverage through a legal native ability window. Veil/Shake/Missionary/Heart of Light remain available for useful group defense; Shake does not consume active Thrill/Vengeance/Damnation/Bloodwhetting.
+
+`Tank.Defense.Context` logs the pressure, cast, permissions and weave state at most once per second. `Tank.Defense.Selected` and existing readiness/proposal/submission records identify the action, recipient and reason. The production-method harness and compatibility tests cover the policy; native survival acceptance remains pending. These tests do not establish that an unforecast full-health one-shot will be prevented.
+
 Authorized scope: the complete 27 November 2026 rotation review, plus manual Phoenix Down execution protection. The saved `codex/rotation-review` work is merged into `testing` following the user's authorization to publish for in-game testing. Stable source and feeds remain untouched. Review source pins: Wrath `e7586437`, RSR `a946eb10`. The full source assessment is in the workspace `docs/rotation-review-2026-11-27.md`.
 
 Completion requires implementation, focused behavioral tests, build/client compatibility checks and a final code/requirement audit. In-game outcomes must be identified separately from automated evidence. A partial milestone must not be described as completion of this list.

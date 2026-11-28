@@ -204,6 +204,7 @@ internal unsafe class AutoRotationController
         if (ShouldSkipAutorotation())
             return;
 
+        if (TankDefense.TryAutomatic()) return;
         if (TankPull.Tick()) return;
         OccultEventTargets.AcquireVisible(cfg.DPSSettings.MaxDistance);
 
