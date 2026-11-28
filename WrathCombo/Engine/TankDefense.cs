@@ -9,6 +9,7 @@ using WrathCombo.Combos.PvE;
 using WrathCombo.Core;
 using WrathCombo.Engine.Selection;
 using WrathCombo.Extensions;
+using WrathFork.Contract;
 using static WrathCombo.CustomComboNS.Functions.CustomComboFunctions;
 
 namespace WrathCombo.Engine;
@@ -34,6 +35,18 @@ internal static class TankDefense
         if (!Managed || !SelectionRuntime.Automatic) return false;
         automaticFrame = Svc.Framework.LastUpdateUTC;
         uint input = All.SingleTargetDPS;
+        // This pass precedes the ST/AoE choice. Conservatively honor exclusions
+        // from either damage route instead of treating an empty context as consent.
+        var st = ActionRoutes.For(All.SingleTargetDPS);
+        var aoe = ActionRoutes.For(All.AoEDPS);
+        if (st?.Direct == true && aoe?.Direct == true) return false;
+        ActionRoutePolicy? policy = st ?? aoe;
+        if (st != null && aoe != null)
+        {
+            policy = new() { Excluded = new(st.Excluded) };
+            policy.Excluded.UnionWith(aoe.Excluded);
+        }
+        using var route = new ActionRouteContext(policy);
         return TrySelectCore(ref input, out var decision) && SelectionRuntime.ExecuteAutomatic(decision!);
     }
 

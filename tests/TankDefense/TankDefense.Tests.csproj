@@ -3,5 +3,6 @@
   <ItemGroup>
     <Compile Include="../../WrathCombo/Engine/TankDefense.cs" Link="TankDefense.cs" />
     <Compile Include="../../WrathCombo/Engine/Selection/TankDefensePlan.cs" Link="TankDefensePlan.cs" />
+    <Compile Include="../../Contract/ActionRoutePolicy.cs" Link="ActionRoutePolicy.cs" />
   </ItemGroup>
 </Project>

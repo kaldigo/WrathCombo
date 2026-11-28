@@ -108,6 +108,12 @@ static class Tests
         Check(TankDefense.TryAutomatic(), "Imminent unlisted cast can use a legal emergency ability outside an ordinary weave");
         NativeReady=false;Tick();
         Check(!TankDefense.TryAutomatic(), "Emergency defense never bypasses a native execution lock");
+        Reset(37);Enemies(2);Automatic=true;StExcluded.Add(25758);Tick();
+        Check(TankDefense.TryAutomatic() && SelectedAction==16140, "Automatic defense honors an exclusion on the ST route");
+        Reset(37);Enemies(2);Automatic=true;AoeExcluded.Add(25758);Tick();
+        Check(TankDefense.TryAutomatic() && SelectedAction==16140, "Automatic defense honors an exclusion on the AoE route");
+        Automatic=false;
+        Check(Select()==25758, "Automatic merged exclusions do not leak into a later manual route");
         Console.WriteLine($"Tank defense production policy: {checks} checks passed.");
     }
 }
@@ -118,6 +124,8 @@ static class Fixture
     public static int OtherTankAttackers; public static float? Impact; public static float Health=100; public static byte Oath;
     public static ulong Recipient; public static HashSet<uint> Unavailable=[], Unlearned=[], Excluded=[], Recent=[];
     public static bool ArmsEnabled,Automatic,Accept=true,Weave=true,NativeReady=true;
+    public static uint SelectedAction;
+    public static HashSet<uint> StExcluded=[],AoeExcluded=[];
     public static HashSet<ushort> Statuses=[]; public static Dictionary<uint,float> Elapsed=[];
     public static Prefs Preferences=new();
     public static Dalamud.Game.ClientState.Objects.Types.IBattleChara Self=new(){GameObjectId=1};
@@ -129,7 +137,7 @@ static class Fixture
     public static void Reset(uint job) {
         Job=job; Managed=Fighting=Protection=Support=true;Pvp=Buster=GlobalBuster=Raidwide=BossTargetsOther=false;
         OtherTankAttackers=0;Impact=null;Health=100;Oath=0;Recipient=0;ArmsEnabled=Automatic=false;Accept=Weave=NativeReady=true;
-        Unavailable.Clear();Unlearned.Clear();Excluded.Clear();Recent.Clear();Statuses.Clear();Elapsed.Clear();Preferences=new();Enemies(0);Tick();
+        Unavailable.Clear();Unlearned.Clear();Excluded.Clear();Recent.Clear();Statuses.Clear();Elapsed.Clear();StExcluded.Clear();AoeExcluded.Clear();SelectedAction=0;Preferences=new();Enemies(0);Tick();
     }
     public static uint Adjust(uint a)=>a switch {3542=>25746,3551=>25751,16161=>25758,17=>36920,44=>36923,3636=>36927,16148=>36935,_=>a};
 }
@@ -158,15 +166,15 @@ namespace WrathCombo.Engine {
     static class EncounterDamage {public static bool EmergencyAbilityWindow=>Fixture.Health<=25 || Fixture.Buster&&Fixture.Impact<=1.5f;public static (ulong Recipient,float? Seconds)Tankbuster(ulong id)=>(Fixture.Buster?id:Fixture.GlobalBuster?99ul:0ul,Fixture.Impact);}
     static class ExperimentalSelection {public static bool Forecasts=true;}
     static class BossForecastProvider {public static float? Raidwide=>null;}
-    static class ActionRoutes {public static bool Allowed(uint a)=>!Fixture.Excluded.Contains(a);}
+    static class ActionRoutes {public static bool Allowed(uint a)=>WrathFork.Contract.ActionRouteContext.Allowed(a)&&!Fixture.Excluded.Contains(a);public static WrathFork.Contract.ActionRoutePolicy For(uint input)=>new(){Excluded=input==1000000?Fixture.StExcluded:Fixture.AoeExcluded};}
     static class NativeExecution {public static ReadyState Capture()=>new();}class ReadyState {public bool CanSubmit(bool gcd,float cast)=>Fixture.NativeReady;}
-    static class SelectionRuntime {public static long Generation=>1;public static bool Automatic=>Fixture.Automatic;public static bool ExecuteAutomatic(WrathCombo.Engine.Selection.SelectionDecision decision)=>Fixture.Accept;public static uint Publish(uint input,WrathCombo.Engine.Selection.SelectionDecision decision){Fixture.Recipient=decision.Recipient;return decision.Action;}}
+    static class SelectionRuntime {public static long Generation=>1;public static bool Automatic=>Fixture.Automatic;public static bool ExecuteAutomatic(WrathCombo.Engine.Selection.SelectionDecision decision)=>Fixture.Accept;public static uint Publish(uint input,WrathCombo.Engine.Selection.SelectionDecision decision){Fixture.SelectedAction=decision.Action;Fixture.Recipient=decision.Recipient;return decision.Action;}}
 }
 namespace WrathCombo.Engine.Selection {record SelectionDecision(uint Action,uint PlannedGcd,ulong Recipient,uint Preparation,string Reason,long ObservedAt,long Generation);}
 namespace AccordDiagnostics {static class DiagnosticLog {public static void Event(string kind,Func<object> data) {}} }
 namespace WrathCombo.Combos {enum Preset {PLD_Mitigation_NonBoss_ArmsLength,WAR_Mitigation_NonBoss_ArmsLength,DRK_Mitigation_NonBoss_ArmsLength,GNB_Mit_Advanced_NonBoss_ArmsLength}}
 namespace WrathCombo.Combos.PvE {
-    static class All {public const uint SingleTargetDPS=1000016;}
+    static class All {public const uint SingleTargetDPS=1000000,AoEDPS=1000001;}
     static class RoleActions {public static class Physical {public const uint ArmsLength=7548;public static class Buffs {public const ushort ArmsLength=1209;}}public static class Tank {public const uint Rampart=7531,Reprisal=7535;public static class Debuffs {public const ushort Reprisal=1193;}}}
     static class PLD {public const uint Sheltron=3542,Sentinel=17,Bulwark=22,DivineVeil=3540;public static class Buffs {public const ushort HallowedGround=82,Bulwark=77,Sheltron=1856,HolySheltron=2674,Sentinel=74,Guardian=3829;}}
     static class WAR {public const uint RawIntuition=3551,Vengeance=44,Equilibrium=3552,ThrillOfBattle=40,ShakeItOff=7388;public static class Buffs {public const ushort Holmgang=409,ThrillOfBattle=87,RawIntuition=735,BloodwhettingDefenseLong=2678,Vengeance=89,Damnation=3832,ShakeItOff=1457;}}
