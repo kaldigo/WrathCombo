@@ -108,8 +108,9 @@ internal static class TankDefense
         var p = Capture();
         bool shorts = protection && (RotationBehaviour.Preferences?.TankShortDefenses ?? true);
         bool emergency = p.IncomingBuster && p.Impact <= 1.5f || p.Attackers > 0 && p.Health <= 35;
-        bool emergencyWindow = EncounterDamage.EmergencyAbilityWindow || SelectionRuntime.Automatic && emergency && NativeExecution.Capture().CanSubmit(false, 0);
-        if (!CanWeave() && !emergencyWindow) return false;
+        var readiness = NativeExecution.Capture();
+        bool automaticWindow = SelectionRuntime.Automatic && readiness.CanSubmit(false, 0) && (emergency || readiness.GcdRemaining <= 0);
+        if (!CanWeave() && !EncounterDamage.EmergencyAbilityWindow && !automaticWindow) return false;
         // Respect invulnerability's recovery window; these remain deliberate buttons.
         if (Has(PLD.Buffs.HallowedGround) || Has(GNB.Buffs.Superbolide) ||
             Has(WAR.Buffs.Holmgang) && p.Health < 30) return false;

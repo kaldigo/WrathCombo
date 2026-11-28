@@ -114,6 +114,10 @@ static class Tests
         Check(TankDefense.TryAutomatic() && SelectedAction==16140, "Automatic defense honors an exclusion on the AoE route");
         Automatic=false;
         Check(Select()==25758, "Automatic merged exclusions do not leak into a later manual route");
+        Reset(37);Enemies(2);Automatic=true;Weave=false;GcdRemaining=0;Tick();
+        Check(TankDefense.TryAutomatic(), "Automatic tank can defend before its first GCD without acquiring a damage target");
+        NativeReady=false;Tick();
+        Check(!TankDefense.TryAutomatic(), "Idle GCD does not bypass a native action lock");
         Console.WriteLine($"Tank defense production policy: {checks} checks passed.");
     }
 }
@@ -125,6 +129,7 @@ static class Fixture
     public static ulong Recipient; public static HashSet<uint> Unavailable=[], Unlearned=[], Excluded=[], Recent=[];
     public static bool ArmsEnabled,Automatic,Accept=true,Weave=true,NativeReady=true;
     public static uint SelectedAction;
+    public static float GcdRemaining=2.5f;
     public static HashSet<uint> StExcluded=[],AoeExcluded=[];
     public static HashSet<ushort> Statuses=[]; public static Dictionary<uint,float> Elapsed=[];
     public static Prefs Preferences=new();
@@ -136,7 +141,7 @@ static class Fixture
     }
     public static void Reset(uint job) {
         Job=job; Managed=Fighting=Protection=Support=true;Pvp=Buster=GlobalBuster=Raidwide=BossTargetsOther=false;
-        OtherTankAttackers=0;Impact=null;Health=100;Oath=0;Recipient=0;ArmsEnabled=Automatic=false;Accept=Weave=NativeReady=true;
+        OtherTankAttackers=0;Impact=null;Health=100;Oath=0;Recipient=0;ArmsEnabled=Automatic=false;Accept=Weave=NativeReady=true;GcdRemaining=2.5f;
         Unavailable.Clear();Unlearned.Clear();Excluded.Clear();Recent.Clear();Statuses.Clear();Elapsed.Clear();StExcluded.Clear();AoeExcluded.Clear();SelectedAction=0;Preferences=new();Enemies(0);Tick();
     }
     public static uint Adjust(uint a)=>a switch {3542=>25746,3551=>25751,16161=>25758,17=>36920,44=>36923,3636=>36927,16148=>36935,_=>a};
@@ -167,7 +172,7 @@ namespace WrathCombo.Engine {
     static class ExperimentalSelection {public static bool Forecasts=true;}
     static class BossForecastProvider {public static float? Raidwide=>null;}
     static class ActionRoutes {public static bool Allowed(uint a)=>WrathFork.Contract.ActionRouteContext.Allowed(a)&&!Fixture.Excluded.Contains(a);public static WrathFork.Contract.ActionRoutePolicy For(uint input)=>new(){Excluded=input==1000000?Fixture.StExcluded:Fixture.AoeExcluded};}
-    static class NativeExecution {public static ReadyState Capture()=>new();}class ReadyState {public bool CanSubmit(bool gcd,float cast)=>Fixture.NativeReady;}
+    static class NativeExecution {public static ReadyState Capture()=>new();}class ReadyState {public float GcdRemaining=>Fixture.GcdRemaining;public bool CanSubmit(bool gcd,float cast)=>Fixture.NativeReady;}
     static class SelectionRuntime {public static long Generation=>1;public static bool Automatic=>Fixture.Automatic;public static bool ExecuteAutomatic(WrathCombo.Engine.Selection.SelectionDecision decision)=>Fixture.Accept;public static uint Publish(uint input,WrathCombo.Engine.Selection.SelectionDecision decision){Fixture.SelectedAction=decision.Action;Fixture.Recipient=decision.Recipient;return decision.Action;}}
 }
 namespace WrathCombo.Engine.Selection {record SelectionDecision(uint Action,uint PlannedGcd,ulong Recipient,uint Preparation,string Reason,long ObservedAt,long Generation);}
