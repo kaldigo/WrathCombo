@@ -40,7 +40,7 @@ public partial class Helper(ref Leasing leasing)
     /// </param>
     /// <returns>If the method should bail.</returns>
     internal bool CheckForBailConditionsAtSetTime
-        (out SetResult result, Guid? lease = null)
+        (out SetResult result, Guid? lease = null, bool automationRequest = false)
     {
         // Bail if IPC is disabled
         if (!IPCEnabled)
@@ -69,6 +69,14 @@ public partial class Helper(ref Leasing leasing)
         }
 
         result = SetResult.IGNORED;
+        // Accord owns rotation settings; legacy clients may request automation, not replace its profile.
+        if (lease != null && !automationRequest && RotationInterop.AccordAutomationRequests.Available)
+        {
+            // Acknowledge delegated setup so callers such as BOCCHI don't retry phantom-job
+            // configuration forever. Accord's saved permissions remain authoritative.
+            result = SetResult.Okay;
+            return true;
+        }
         return false;
     }
 

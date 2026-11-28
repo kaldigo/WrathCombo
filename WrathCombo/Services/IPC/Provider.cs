@@ -321,9 +321,12 @@ public partial class Provider : IDisposable
     /// </remarks>
     [EzIPC]
     [SuppressMessage("Performance", "CA1822:Mark members as static")]
-    public bool GetAutoRotationState() =>
-        Leasing.CheckAutoRotationControlled() ??
-        Service.Configuration.RotationConfig.Enabled;
+    public bool GetAutoRotationState()
+    {
+        var accord = RotationInterop.AccordAutomationRequests.Send("Wrath", "status");
+        if (accord != null) return accord.Value<bool>("Accepted") && accord.Value<bool>("Enabled");
+        return Leasing.CheckAutoRotationControlled() ?? Service.Configuration.RotationConfig.Enabled;
+    }
 
     /// <summary>
     ///     Set the state of Auto-Rotation in Wrath Combo.
@@ -349,9 +352,14 @@ public partial class Provider : IDisposable
     public SetResult SetAutoRotationState(Guid lease, bool enabled = true)
     {
         // Bail for standard conditions
-        if (Helper.CheckForBailConditionsAtSetTime(out var result, lease))
+        if (Helper.CheckForBailConditionsAtSetTime(out var result, lease, automationRequest: true))
             return result;
 
+        var accord = RotationInterop.AccordAutomationRequests.Send("Wrath", "set",
+            Leasing.Registrations[lease].InternalPluginName, enabled);
+        if (accord != null)
+            return accord.Value<bool>("Queued") ? SetResult.OkayWorking :
+                accord.Value<bool>("Accepted") ? SetResult.Okay : SetResult.IGNORED;
         return Leasing.AddRegistrationForAutoRotation(lease, enabled);
     }
 
@@ -377,6 +385,8 @@ public partial class Provider : IDisposable
     [EzIPC]
     public bool IsCurrentJobAutoRotationReady()
     {
+        var accord = RotationInterop.AccordAutomationRequests.Send("Wrath", "status");
+        if (accord != null) return accord.Value<bool>("Accepted");
         if (File.GetLastWriteTime(P.IPCSearch.ConfigFilePath) <= _lastJobReadyCheck &&
             (Leasing.CombosUpdated ?? DateTime.MinValue) <= _lastJobReadyCheck &&
             !EZ.Throttle("ipcJobReadyCheck", TS.FromSeconds(30)))
@@ -427,9 +437,11 @@ public partial class Provider : IDisposable
     public SetResult SetCurrentJobAutoRotationReady(Guid lease)
     {
         // Bail for standard conditions
-        if (Helper.CheckForBailConditionsAtSetTime(out var result, lease))
+        if (Helper.CheckForBailConditionsAtSetTime(out var result, lease, automationRequest: true))
             return result;
 
+        var accord = RotationInterop.AccordAutomationRequests.Send("Wrath", "status");
+        if (accord != null) return accord.Value<bool>("Accepted") ? SetResult.Okay : SetResult.IGNORED;
         return Leasing.AddRegistrationForCurrentJob(lease);
     }
 
@@ -454,6 +466,7 @@ public partial class Provider : IDisposable
             return;
         }
 
+        RotationInterop.AccordAutomationRequests.Send("Wrath", "forget", Leasing.Registrations[lease].InternalPluginName);
         Leasing.RemoveRegistration(lease, CancellationReason.LeaseeReleased);
     }
 
