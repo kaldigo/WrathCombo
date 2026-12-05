@@ -276,7 +276,7 @@ internal partial class RDM : Caster
                 if (CanGrandImpact)
                     return GrandImpact;
 
-                if (IsEnabled(Preset.RDM_ST_VerCure) && ActionReady(Vercure) &&
+                if (!Engine.RotationBehaviour.Managed && IsEnabled(Preset.RDM_ST_VerCure) && ActionReady(Vercure) &&
                     PlayerHealthPercentageHp() <= RDM_ST_VerCureThreshold &&
                     !GetPartyMembers().Any(x => x.GetRole() is CombatRole.Healer))
                     return Vercure;
@@ -407,7 +407,7 @@ internal partial class RDM : Caster
                 if (CanGrandImpact)
                     return GrandImpact;
 
-                if (IsEnabled(Preset.RDM_AoE_VerCure) && ActionReady(Vercure) &&
+                if (!Engine.RotationBehaviour.Managed && IsEnabled(Preset.RDM_AoE_VerCure) && ActionReady(Vercure) &&
                     PlayerHealthPercentageHp() <= RDM_AoE_VerCureThreshold && !CanInstantCast &&
                     !GetPartyMembers().Any(x => x.GetRole() is CombatRole.Healer))
                     return Vercure;

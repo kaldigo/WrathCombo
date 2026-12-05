@@ -36,6 +36,7 @@ try {
     elseif ($cfg.internal_name -eq 'WrathCombo') {
         Invoke-DotNet @('run','--project','tests/RotationReview/RotationReview.Tests.csproj','-c','Release','-p:UseSharedCompilation=false')
         Invoke-DotNet @('run','--project','tests/TankDefense/TankDefense.Tests.csproj','-c','Release','-p:UseSharedCompilation=false')
+        Invoke-DotNet @('run','--project','tests/RdmSupport/RdmSupport.Tests.csproj','-c','Release','-p:UseSharedCompilation=false')
         if (-not $ClientSourceRoot) { $ClientSourceRoot=Get-PinnedSource 'kaldigo/FFXIVAccord' 'client-validation.ref' '.client-validation' }
         $tests=Join-Path $ClientSourceRoot 'tests/Accord.Tests.csproj'
         $dll=Join-Path $root 'WrathCombo/bin/WrathCombo/Release/WrathCombo.dll'

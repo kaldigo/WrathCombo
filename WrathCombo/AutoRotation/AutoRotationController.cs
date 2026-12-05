@@ -205,6 +205,7 @@ internal unsafe class AutoRotationController
             return;
 
         if (TankDefense.TryAutomatic()) return;
+        if (RDM.TryAutomaticSelfHealing()) return;
         if (TankPull.Tick()) return;
         OccultEventTargets.AcquireVisible(cfg.DPSSettings.MaxDistance);
 
@@ -335,8 +336,8 @@ internal unsafe class AutoRotationController
                 ActionManager.Instance()->QueuedActionId == BLU.Exuviation)
                 ActionManager.Instance()->QueuedActionId = 0;
 
-            if ((!needsHeal || GetPartyMembers().Any(x => x.BattleChara.HasCleansableDoom)) && WrathOpener.CurrentOpener?.CurrentState is not
-                OpenerState.InOpener)
+            if ((!needsHeal || GetPartyMembers().Any(x => x.BattleChara.HasCleansableDoom)) && (WrathOpener.CurrentOpener?.CurrentState is not
+                OpenerState.InOpener || RotationBehaviour.Support == true && Player.Job is Job.RDM && DeadPeople.Any(x => x.GetRole() is CombatRole.Healer)))
             {
                 if (cfg.HealerSettings.AutoCleanse && isHealer)
                     { CleanseParty(); if (NativeExecution.AttemptSubmitted) return; }
@@ -731,6 +732,9 @@ internal unsafe class AutoRotationController
     // Note: Similar to Kardia, because this has its own set of rules but regarding timings I'm not sure if I want to wire this up to retargeting
     private static bool RezParty()
     {
+        var rdmPolicy = RotationBehaviour.Support == true && Player.Job is Job.RDM ? RDM.AutomaticSupportPolicy() : null;
+        if (rdmPolicy?.Direct == true) return false;
+        using var rdmRoute = rdmPolicy is null ? null : new WrathFork.Contract.ActionRouteContext(rdmPolicy);
         uint resSpell = 0;
 
         if (OccultCrescent.IsEnabledAndUsable(Preset.Phantom_Chemist_Revive, OccultCrescent.Revive))
@@ -763,6 +767,8 @@ internal unsafe class AutoRotationController
             return false;
 
         IEnumerable<WrathPartyMember> deadPeople = DeadPeople.Where(x => x.BattleChara.CanUseOn(resSpell));
+        if (RotationBehaviour.Support == true && Player.Job is Job.RDM)
+            deadPeople = deadPeople.OrderByDescending(x => x.GetRole() is CombatRole.Healer);
 
         if (cfg.HealerSettings.AutoRezDPSJobsHealersOnly && (resSpell is RDM.Verraise || (Player.Job is Job.SMN && resSpell is SCH.Resurrection)))
         {
@@ -780,7 +786,9 @@ internal unsafe class AutoRotationController
 
             if (ExperimentalSelection.RaiseNearbyPlayers && !InPvP())
                 deadPeople = deadPeople.Where(x => x.BattleChara.IfInSightInRangeCanUseOn(resSpell) != null)
-                    .OrderByDescending(x => x.BattleChara.IsInParty()).ThenBy(x => GetTargetDistance(x.BattleChara));
+                    .OrderByDescending(x => x.BattleChara.IsInParty())
+                    .ThenByDescending(x => RotationBehaviour.Support == true && Player.Job is Job.RDM && x.GetRole() is CombatRole.Healer)
+                    .ThenBy(x => GetTargetDistance(x.BattleChara));
             if (deadPeople.Where(CheckRezTarget).FindFirst(x => x is not null, out var member))
             {
                 if (resSpell == OccultCrescent.Revive || resSpell == OccultCrescent.OccultRaise)
@@ -818,6 +826,13 @@ internal unsafe class AutoRotationController
                     if (ActionManager.GetAdjustedCastTime(ActionType.Action, resSpell) == 0)
                     {
                         return IncomingRaise.Submit(resSpell, member.BattleChara.GameObjectId, member.BattleChara.GameObjectId);
+                    }
+
+                    // A healer must remain recoverable when Swiftcast is unavailable,
+                    // including out of combat with no enemy to generate Dualcast on.
+                    if (RDM.CanPrepareRaiseDualcast(GetResourceCost(resSpell), GetResourceCost(RDM.Vercure)))
+                    {
+                        return IncomingRaise.Submit(RDM.Vercure, member.BattleChara.GameObjectId, Player.Object.GameObjectId);
                     }
 
                 }

@@ -138,3 +138,12 @@ Pneuma healing coverage uses its secondary 20-yalm circle around the caster rath
 ## Native acceptance after installation
 
 Source implementation and automated release checks do not establish measured in-game DPS, survival, effect latency or frame-time improvements. The first gameplay pass should exercise Phoenix Down during active auto (including cancel), early/late interrupted casts, urgent tank recovery during accepted preparations, pre/post-raidwide landing on all four healers, known/unknown BossMod capabilities, unsafe automated versus deliberate manual movement actions, synced capability and scripted/manual burst ownership. Compare timings with detailed logging on/off and inspect the new readiness/landing events. No native game run was performed during this implementation. Native effect/version capability falls back to observed current HP when unsupported; it must not guess packet layouts.
+
+
+## Red Mage support follow-up — 2026-12-05
+
+Managed Red Mage damage routes now evaluate self-Vercure before prepared damage, earned damage actions and opener execution. Auto support owns permission; the existing ST/AoE Vercure thresholds and shared predictive self-heal forecast determine need. Healing is published with an explicit self recipient and Recovery purpose. A healer in the party does not suppress recovery. Native readiness, MP, level, movement, action exclusions, and normal runner/manual-item gates remain authoritative. Unmanaged Wrath and manual Vercure retain their previous behavior.
+
+The automatic runner evaluates recovery before offensive target acquisition and resurrection. Its prepass honors exclusions from either damage route and disables itself when both routes are direct. Automatic RDM raises prioritize downed party healers (including during an opener), retain the existing incoming-raise and raise-target checks, and can use self-Vercure to generate Dualcast when Swiftcast is unavailable, reserving MP for both spells. All preparation and Raise submissions use the existing incoming-raise recheck.
+
+Validation includes the production self-healing helper compiled against native-boundary fixtures, shared predictive-policy scenarios, cross-plugin support ownership and retained manual Vercure assertions, plus existing incoming-raise regressions. Native gameplay acceptance remains pending.
