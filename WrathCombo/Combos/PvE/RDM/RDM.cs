@@ -30,7 +30,9 @@ internal partial class RDM : Caster
 
             uint SelectPlannedGcd(uint candidate)
             {
-                if (ComboAction is Scorch && ActionLearned(Resolution) || ComboAction is Verholy or Verflare && ActionLearned(Scorch))
+                if (TryContinueMeleeGcd(candidate, out uint continuation)) return continuation;
+
+                if (MeleeComboAction is Scorch && ActionLearned(Resolution) || MeleeComboAction is Verholy or Verflare && ActionLearned(Scorch))
                     return OriginalHook(Jolt);
 
                 if (HasManaStacks)
@@ -38,10 +40,10 @@ internal partial class RDM : Caster
 
                 if ((InMeleeRange() || HasManafication) && (HasEnoughManaForCombo || CanMagickedSwordplay))
                 {
-                    if (ComboAction is Zwerchhau or EnchantedZwerchhau && ActionLearned(Redoublement))
+                    if (MeleeComboAction is Zwerchhau or EnchantedZwerchhau && ActionLearned(Redoublement))
                         return OriginalHook(Redoublement);
 
-                    if (ComboAction is Riposte or EnchantedRiposte && ActionLearned(Zwerchhau))
+                    if (MeleeComboAction is Riposte or EnchantedRiposte && ActionLearned(Zwerchhau))
                         return OriginalHook(Zwerchhau);
 
                     if (ActionReady(EnchantedRiposte) && !HasDualcast && !HasAccelerate && !HasSwiftcast &&
@@ -50,8 +52,8 @@ internal partial class RDM : Caster
                 }
 
                 if (ActionLearned(Reprise) && GetTargetDistance() >= 5 && !HasManafication &&
-                    (ComboAction is Zwerchhau or EnchantedZwerchhau && RedoublementRepriseMana ||
-                     ComboAction is Riposte or EnchantedRiposte && ZwerchhauRepriseMana))
+                    (MeleeComboAction is Zwerchhau or EnchantedZwerchhau && RedoublementRepriseMana ||
+                     MeleeComboAction is Riposte or EnchantedRiposte && ZwerchhauRepriseMana))
                     return EnchantedReprise;
 
 
@@ -73,7 +75,7 @@ internal partial class RDM : Caster
             Engine.SelectionRuntime.Plan(actionID, plannedGcd);
             if (CanWeave())
             {
-                if (ActionReady(Manafication) && (EmboldenCD <= 5 || HasEmbolden) && !CanPrefulgence)
+                if (CanStartManafication && ActionReady(Manafication) && (EmboldenCD <= 5 || HasEmbolden) && !CanPrefulgence)
                     return Manafication;
 
                 if (ActionReady(Embolden) && !HasEmbolden)
@@ -133,7 +135,9 @@ internal partial class RDM : Caster
 
             uint SelectPlannedGcd(uint candidate)
             {
-                if (ComboAction is Scorch && ActionLearned(Resolution) || ComboAction is Verholy or Verflare && ActionLearned(Scorch))
+                if (TryContinueMeleeGcd(candidate, out uint continuation)) return continuation;
+
+                if (MeleeComboAction is Scorch && ActionLearned(Resolution) || MeleeComboAction is Verholy or Verflare && ActionLearned(Scorch))
                     return OriginalHook(Scatter);
 
                 if (HasManaStacks)
@@ -142,14 +146,14 @@ internal partial class RDM : Caster
                 if (ActionReady(OriginalHook(Moulinet)) &&
                     !HasDualcast && !HasAccelerate && !HasSwiftcast &&
                     HasBattleTarget() && InActionRange(OriginalHook(Moulinet)) &&
-                    (CanMagickedSwordplay || HasEnoughManaToStart || ComboAction is EnchantedMoulinet or Moulinet or EnchantedMoulinetDeux && HasEnoughManaForCombo))
+                    (CanMagickedSwordplay || HasEnoughManaToStart || MeleeComboAction is EnchantedMoulinet or Moulinet or EnchantedMoulinetDeux && HasEnoughManaForCombo))
                     return OriginalHook(Moulinet);
 
                 if (!ActionLearned(Moulinet) && InMeleeRange() && HasEnoughManaForCombo)
                 {
-                    if (ComboAction is Zwerchhau or EnchantedZwerchhau && ActionLearned(Redoublement))
+                    if (MeleeComboAction is Zwerchhau or EnchantedZwerchhau && ActionLearned(Redoublement))
                         return OriginalHook(Redoublement);
-                    if (ComboAction is Riposte or EnchantedRiposte && ActionLearned(Zwerchhau))
+                    if (MeleeComboAction is Riposte or EnchantedRiposte && ActionLearned(Zwerchhau))
                         return OriginalHook(Zwerchhau);
                     if (ActionReady(EnchantedRiposte) && !HasDualcast && !HasAccelerate && !HasSwiftcast && HasEnoughManaToStart)
                         return OriginalHook(Riposte);
@@ -168,7 +172,7 @@ internal partial class RDM : Caster
             Engine.SelectionRuntime.Plan(actionID, plannedGcd);
             if (CanWeave())
             {
-                if (ActionReady(Manafication) && (EmboldenCD <= 5 || HasEmbolden) && !CanPrefulgence)
+                if (CanStartManafication && ActionReady(Manafication) && (EmboldenCD <= 5 || HasEmbolden) && !CanPrefulgence)
                     return Manafication;
 
                 if (ActionReady(Embolden) && !HasEmbolden)
@@ -237,7 +241,9 @@ internal partial class RDM : Caster
 
             uint SelectPlannedGcd(uint candidate)
             {
-                if (ComboAction is Scorch && ActionLearned(Resolution) || ComboAction is Verholy or Verflare && ActionLearned(Scorch))
+                if (TryContinueMeleeGcd(candidate, out uint continuation)) return continuation;
+
+                if (MeleeComboAction is Scorch && ActionLearned(Resolution) || MeleeComboAction is Verholy or Verflare && ActionLearned(Scorch))
                     return OriginalHook(Jolt);
 
                 if (IsEnabled(Preset.RDM_ST_HolyFlare) && HasManaStacks)
@@ -249,15 +255,15 @@ internal partial class RDM : Caster
                     if (IsEnabled(Preset.RDM_ST_MeleeCombo_IncludeReprise) &&
                         ActionLearned(Reprise) && !HasManafication &&
                         GetTargetDistance() >= RDM_ST_MeleeCombo_IncludeReprise_Distance &&
-                        (ComboAction is Zwerchhau or EnchantedZwerchhau && RedoublementRepriseMana ||
-                         ComboAction is Riposte or EnchantedRiposte && ZwerchhauRepriseMana))
+                        (MeleeComboAction is Zwerchhau or EnchantedZwerchhau && RedoublementRepriseMana ||
+                         MeleeComboAction is Riposte or EnchantedRiposte && ZwerchhauRepriseMana))
                         return EnchantedReprise;
 
                     if ((InMeleeRange() || IsEnabled(Preset.RDM_ST_MeleeCombo_MeleeCheck) || HasManafication) && (HasEnoughManaForCombo || CanMagickedSwordplay))
                     {
-                        if (ComboAction is Zwerchhau or EnchantedZwerchhau && ActionLearned(Redoublement))
+                        if (MeleeComboAction is Zwerchhau or EnchantedZwerchhau && ActionLearned(Redoublement))
                             return OriginalHook(Redoublement);
-                        if (ComboAction is Riposte or EnchantedRiposte && ActionLearned(Zwerchhau))
+                        if (MeleeComboAction is Riposte or EnchantedRiposte && ActionLearned(Zwerchhau))
                             return OriginalHook(Zwerchhau);
                     }
 
@@ -300,7 +306,7 @@ internal partial class RDM : Caster
                     (HasEnoughManaToStart || CanMagickedSwordplay))
                     return Corpsacorps;
 
-                if (IsEnabled(Preset.RDM_ST_Manafication) && ActionReady(Manafication) && (EmboldenCD <= 5 || HasEmbolden) && !CanPrefulgence && canUseManafication)
+                if (IsEnabled(Preset.RDM_ST_Manafication) && CanStartManafication && ActionReady(Manafication) && (EmboldenCD <= 5 || HasEmbolden) && !CanPrefulgence && canUseManafication)
                     return Manafication;
 
                 if (IsEnabled(Preset.RDM_ST_Embolden) && ActionReady(Embolden) && !HasEmbolden && canUseEmbolden)
@@ -378,7 +384,9 @@ internal partial class RDM : Caster
 
             uint SelectPlannedGcd(uint candidate)
             {
-                if (ComboAction is Scorch && ActionLearned(Resolution) || ComboAction is Verholy or Verflare && ActionLearned(Scorch))
+                if (TryContinueMeleeGcd(candidate, out uint continuation)) return continuation;
+
+                if (MeleeComboAction is Scorch && ActionLearned(Resolution) || MeleeComboAction is Verholy or Verflare && ActionLearned(Scorch))
                     return OriginalHook(Scatter);
 
                 if (IsEnabled(Preset.RDM_AoE_HolyFlare) && HasManaStacks)
@@ -389,14 +397,14 @@ internal partial class RDM : Caster
                     if (ActionReady(OriginalHook(Moulinet)) &&
                         !HasDualcast && !HasAccelerate && !HasSwiftcast &&
                         (IsNotEnabled(Preset.RDM_AoE_MeleeCombo_Target) && !HasBattleTarget() || HasBattleTarget() && InActionRange(OriginalHook(Moulinet)) &&
-                        (CanMagickedSwordplay || HasEnoughManaToStart || ComboAction is EnchantedMoulinet or Moulinet or EnchantedMoulinetDeux && HasEnoughManaForCombo)))
+                        (CanMagickedSwordplay || HasEnoughManaToStart || MeleeComboAction is EnchantedMoulinet or Moulinet or EnchantedMoulinetDeux && HasEnoughManaForCombo)))
                         return OriginalHook(Moulinet);
 
                     if (!ActionLearned(Moulinet) && InMeleeRange() && HasEnoughManaForCombo)
                     {
-                        if (ComboAction is Zwerchhau or EnchantedZwerchhau && ActionLearned(Redoublement))
+                        if (MeleeComboAction is Zwerchhau or EnchantedZwerchhau && ActionLearned(Redoublement))
                             return OriginalHook(Redoublement);
-                        if (ComboAction is Riposte or EnchantedRiposte && ActionLearned(Zwerchhau))
+                        if (MeleeComboAction is Riposte or EnchantedRiposte && ActionLearned(Zwerchhau))
                             return OriginalHook(Zwerchhau);
                         if (ActionReady(EnchantedRiposte) && !HasDualcast && !HasAccelerate && !HasSwiftcast && HasEnoughManaToStart)
                             return OriginalHook(Riposte);
@@ -427,7 +435,7 @@ internal partial class RDM : Caster
                     (HasEnoughManaToStart || CanMagickedSwordplay))
                     return Corpsacorps;
 
-                if (IsEnabled(Preset.RDM_AoE_Manafication) && ActionReady(Manafication) && (EmboldenCD <= 5 || HasEmbolden) && !CanPrefulgence && canUseManafication)
+                if (IsEnabled(Preset.RDM_AoE_Manafication) && CanStartManafication && ActionReady(Manafication) && (EmboldenCD <= 5 || HasEmbolden) && !CanPrefulgence && canUseManafication)
                     return Manafication;
 
                 if (IsEnabled(Preset.RDM_AoE_Embolden) && ActionReady(Embolden) && !HasEmbolden && canUseEmbolden)
@@ -580,7 +588,7 @@ internal partial class RDM : Caster
                 return Verstone;
 
             if (RDM_VerAero_Options[3] && !HasDualcast && !HasSwiftcast && !HasManaStacks &&
-                ComboAction is not (Scorch or Verholy or Verflare))
+                MeleeComboAction is not (Scorch or Verholy or Verflare))
                 return OriginalHook(Jolt);
 
             return actionID;
@@ -617,7 +625,7 @@ internal partial class RDM : Caster
                 return Verfire;
 
             if (RDM_VerThunder_Options[3] && !HasDualcast && !HasSwiftcast && !HasManaStacks &&
-                ComboAction is not (Scorch or Verholy or Verflare))
+                MeleeComboAction is not (Scorch or Verholy or Verflare))
                 return OriginalHook(Jolt);
 
             return actionID;
@@ -651,7 +659,7 @@ internal partial class RDM : Caster
             }
 
             if (RDM_VerAero2_Options[2] && (HasDualcast || HasSwiftcast) && !HasManaStacks &&
-                ComboAction is not (Scorch or Verholy or Verflare))
+                MeleeComboAction is not (Scorch or Verholy or Verflare))
                 return OriginalHook(Impact);
 
             return actionID;
@@ -675,7 +683,7 @@ internal partial class RDM : Caster
                 return Verflare;
             }
 
-            if (RDM_VerThunder2_Options[1] && ComboAction is Scorch or Verholy or Verflare)
+            if (RDM_VerThunder2_Options[1] && MeleeComboAction is Scorch or Verholy or Verflare)
             {
                 if (ActionReady(Scorch))
                     return Scorch;
@@ -685,7 +693,7 @@ internal partial class RDM : Caster
             }
 
             if (RDM_VerThunder2_Options[2] && (HasDualcast || HasSwiftcast) && !HasManaStacks &&
-                ComboAction is not (Scorch or Verholy or Verflare))
+                MeleeComboAction is not (Scorch or Verholy or Verflare))
                 return OriginalHook(Impact);
 
             return actionID;
@@ -726,17 +734,17 @@ internal partial class RDM : Caster
 
             if (IsEnabled(Preset.RDM_Riposte_Finisher))
             {
-                if (ComboAction is Scorch && ActionLearned(Resolution) || ComboAction is Verholy or Verflare && ActionLearned(Scorch))
+                if (MeleeComboAction is Scorch && ActionLearned(Resolution) || MeleeComboAction is Verholy or Verflare && ActionLearned(Scorch))
                     return OriginalHook(Jolt);
 
                 if (HasManaStacks)
                     return UseHolyFlare(actionID);
             }
 
-            if (ComboAction is Zwerchhau or EnchantedZwerchhau && ActionLearned(Redoublement))
+            if (MeleeComboAction is Zwerchhau or EnchantedZwerchhau && ActionLearned(Redoublement))
                 return OriginalHook(Redoublement);
 
-            if (ComboAction is Riposte or EnchantedRiposte && ActionLearned(Zwerchhau))
+            if (MeleeComboAction is Riposte or EnchantedRiposte && ActionLearned(Zwerchhau))
                 return OriginalHook(Zwerchhau);
 
             if (IsEnabled(Preset.RDM_Riposte_NoWaste) && !HasEnoughManaToStartStandalone && !CanMagickedSwordplay)
@@ -780,7 +788,7 @@ internal partial class RDM : Caster
 
             if (IsEnabled(Preset.RDM_Moulinet_Finisher))
             {
-                if (ComboAction is Scorch && ActionLearned(Resolution) || ComboAction is Verholy or Verflare && ActionLearned(Scorch))
+                if (MeleeComboAction is Scorch && ActionLearned(Resolution) || MeleeComboAction is Verholy or Verflare && ActionLearned(Scorch))
                     return OriginalHook(Jolt);
 
                 if (HasManaStacks)
@@ -788,7 +796,7 @@ internal partial class RDM : Caster
             }
 
             if (IsEnabled(Preset.RDM_Moulinet_NoWaste) &&
-                ComboAction is not (Moulinet or EnchantedMoulinet or EnchantedMoulinetDeux) && !HasEnoughManaToStartStandalone && !CanMagickedSwordplay)
+                MeleeComboAction is not (Moulinet or EnchantedMoulinet or EnchantedMoulinetDeux) && !HasEnoughManaToStartStandalone && !CanMagickedSwordplay)
                 return All.Cease;
 
             return actionID;

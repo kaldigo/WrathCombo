@@ -67,6 +67,8 @@ namespace WrathCombo.Combos.PvE
         private static bool CheckRecovery(Preset preset, int healthpercent, int? secondWindThreshold, out uint action)
         {
             action = Cure;
+            // Managed RDM coordinates Variant Cure and Vercure before damage selection.
+            if ((uint)ECommons.GameHelpers.Player.Job == 35 && Engine.RotationBehaviour.Managed) return false;
             if (Cure == 0 || !IsEnabled(preset) || !Engine.EncounterDamage.ShouldSelfHeal(Cure, healthpercent)) return false;
             // A needed GCD heal must not hide an independently usable, configured
             // instant recovery ability. Keep native locks and route permissions.

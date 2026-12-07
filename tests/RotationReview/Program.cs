@@ -193,6 +193,27 @@ static class Checks
             "distant event must not consume a recovery GCD now");
         That(SelfHealPlan.Evaluate(60, 50, true, 1, 2, 2.5f, 4, 60).Needed,
             "cast-time and current lock contribute to the last recovery opportunity");
+        var recovery = new RdmRecoveryWindow();
+        That(recovery.AllowForecast(4, -1, 10000), "First impending hit may trigger recovery");
+        That(!recovery.AllowForecast(3.5f, .1f, 10500), "A completed heal covers that hit");
+        That(!recovery.AllowForecast(2, 1.6f, 12000), "Repeated presses do not heal repeatedly for the same hit");
+        That(recovery.AllowForecast(8, 3, 13000), "A distinct later hit can request recovery");
+        recovery.Reset();
+        That(recovery.AllowForecast(2, -1, 20000), "New combat context resets forecast coverage");
+        foreach (uint heal in new uint[] {7514,29729,33862,46939})
+        {
+            That(RdmRecoveryWindow.Pending(heal,false,0,-1), "Do not queue a second heal during an existing heal cast");
+            That(RdmRecoveryWindow.Pending(0,true,heal,-1), "Do not queue a second heal behind a queued heal");
+        }
+        That(RdmRecoveryWindow.Pending(0,false,0,.1f), "Give the acknowledged heal time to reach HP");
+        That(!RdmRecoveryWindow.Pending(7503,false,0,-1), "Ordinary damage casting is not a pending heal");
+        var recoveryTrend = new HealthTrend();
+        recoveryTrend.Observe(80,1000,true); recoveryTrend.Observe(50,1500,true);
+        That(recoveryTrend.Project(50,3,1500)<50, "Observed loss still predicts ongoing damage");
+        recoveryTrend.Observe(65,2000,true);
+        That(recoveryTrend.Project(65,3,2000)==65, "Recovered damage is not extrapolated as future ongoing loss");
+        recoveryTrend.Observe(60,2500,true);
+        That(recoveryTrend.Project(60,3,2500)<60, "Fresh damage after recovery can request another heal");
         Console.WriteLine($"Rotation review foundation: {checks} behavioral checks passed.");
     }
 }

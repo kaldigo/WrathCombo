@@ -115,7 +115,7 @@ internal partial class RDM
         Riposte, EnchantedRiposte, Zwerchhau, EnchantedZwerchhau, Redoublement, EnchantedRedoublement, Verholy,
         Verflare, Scorch, Moulinet, EnchantedMoulinet, EnchantedMoulinetDeux, EnchantedMoulinetTrois
     ];
-    internal static bool InCombo => ComboActionsList.Contains(ComboAction);
+    internal static bool InCombo => ComboActionsList.Contains(MeleeComboAction);
 
     // Gauge Stuff
     private static RDMGauge Gauge => GetJobGauge<RDMGauge>();

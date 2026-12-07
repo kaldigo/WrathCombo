@@ -24,13 +24,20 @@ internal partial class RDM
                 ? CustomActionHelper.OneButtonRotationChecker(input, CustomActionType.AoEDPS, Scatter, Impact)
                 : preset is Preset.RDM_ST_DPS or Preset.RDM_ST_SimpleMode &&
                   CustomActionHelper.OneButtonRotationChecker(input, CustomActionType.SingleTargetDPS, Jolt, Jolt2, Jolt3))) return false;
-        if (!ActionLearned(Vercure) || !ActionRoutes.Allowed(Vercure) ||
-            !ActionReadyForTarget(Vercure, Player.Object!.GameObjectId) ||
-            IsMoving() && NativeExecution.CastTime(Vercure) > 0 ||
-            !EncounterDamage.ShouldSelfHeal(Vercure, area ? RDM_AoE_VerCureThreshold : RDM_ST_VerCureThreshold)) return false;
+        uint heal = Variant.IsInVariantDungeon && IsEnabled(Preset.Variant_Magic) && IsEnabled(Preset.Variant_Magic_Cure) &&
+            Variant.Config.Variant_Magic_Cure > 0 && Variant.Cure != 0 && ActionRoutes.Allowed(Variant.Cure) && ActionReadyForTarget(Variant.Cure, Player.Object!.GameObjectId)
+                ? Variant.Cure : Vercure;
+        float threshold = heal == Vercure ? (area ? RDM_AoE_VerCureThreshold : RDM_ST_VerCureThreshold) : Variant.Config.Variant_Magic_Cure;
+        // Vercure breaks melee; a preventive top-up can wait for the finisher.
+        // Variant Cure preserves the native combo, while genuinely low HP still wins.
+        if (heal == Vercure && !CanStartManafication && PlayerHealthPercentageHp() > threshold) return false;
+        if (heal == Vercure && !ActionLearned(heal) || !ActionRoutes.Allowed(heal) ||
+            !ActionReadyForTarget(heal, Player.Object!.GameObjectId) ||
+            IsMoving() && NativeExecution.CastTime(heal) > 0 ||
+            !EncounterDamage.ShouldSelfHeal(heal, threshold, coordinatedRdm: true)) return false;
         SelectionRuntime.CancelCommitment("Predictive self healing takes priority over prepared damage or resurrection");
-        action = SelectionRuntime.Publish(input, new(Vercure, Vercure, Player.Object.GameObjectId, 0,
-            "Predictive Red Mage self healing", Environment.TickCount64, SelectionRuntime.Generation,
+        action = SelectionRuntime.Publish(input, new(heal, heal, Player.Object.GameObjectId, 0,
+            heal == Vercure ? "Coordinated Red Mage Vercure" : "Preferred Variant Cure recovery", Environment.TickCount64, SelectionRuntime.Generation,
             Purpose: PreventionPurpose.Recovery));
         return true;
     }

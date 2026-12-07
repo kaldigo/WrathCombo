@@ -10,11 +10,12 @@ internal sealed class HealthTrend
     private long lastAt;
     private float lastHealth;
     internal void Reset() { losses.Clear(); lastAt = 0; }
-    internal void Observe(float percent, long now)
+    internal void Observe(float percent, long now, bool resetOnRecovery = false)
     {
         if (!float.IsFinite(percent) || percent is < 0 or > 100) { Reset(); return; }
         if (lastAt != 0 && now - lastAt is >= 0 and < 250) return;
         if (lastAt == 0 || now - lastAt is < 0 or > 1500) losses.Clear();
+        else if (resetOnRecovery && percent > lastHealth) losses.Clear();
         else if (lastHealth > percent)
         {
             if (losses.Count == 12) losses.Dequeue();

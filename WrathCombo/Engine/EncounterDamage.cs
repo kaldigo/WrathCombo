@@ -44,15 +44,16 @@ internal static class EncounterDamage
     }
 
     private static readonly Selection.HealthTrend selfHealth = new();
+    private static readonly Selection.RdmRecoveryWindow rdmRecovery = new();
     private static (ulong? Player, uint? Maximum, uint Territory, bool Combat) healthContext;
     internal static void ObserveSelfHealth()
     {
         if (!Player.Available || Svc.ClientState.IsPvP) { selfHealth.Reset(); healthContext = default; return; }
         var current = (Player.Object?.GameObjectId, Player.Object?.MaxHp, Svc.ClientState.TerritoryType, InCombat());
-        if (healthContext != current) { healthContext = current; selfHealth.Reset(); }
-        selfHealth.Observe(PlayerHealthPercentageHp(), Environment.TickCount64);
+        if (healthContext != current) { healthContext = current; selfHealth.Reset(); rdmRecovery.Reset(); }
+        selfHealth.Observe(PlayerHealthPercentageHp(), Environment.TickCount64, resetOnRecovery: (uint)Player.Job == 35);
     }
-    internal static bool ShouldSelfHeal(uint action, float threshold)
+    internal static bool ShouldSelfHeal(uint action, float threshold, bool coordinatedRdm = false)
     {
         ObserveSelfHealth();
         float health = PlayerHealthPercentageHp();
@@ -64,8 +65,24 @@ internal static class EncounterDamage
         float period = native.GcdTotal > 0 ? native.GcdTotal : 2.5f;
         float horizon = available + cast + .7f + period;
         float? hit = SelfHitWindow();
+        bool pendingRecovery = false;
+        if (coordinatedRdm)
+        {
+            float age = -1;
+            ReadOnlySpan<uint> heals = [7514, 29729, 33862, 46939];
+            foreach (uint heal in heals)
+            {
+                float observed = TimeSinceLastSuccessfulCast(heal);
+                if (observed >= 0 && (age < 0 || observed < age)) age = observed;
+            }
+            bool forecastAllowed = rdmRecovery.AllowForecast(hit, age, now);
+            // Wait for the acknowledged heal to appear in HP before proposing another.
+            pendingRecovery = RdmRecoveryWindow.Pending(native.Cast, native.Queued, native.QueuedAction, age);
+            if (!forecastAllowed || LocalPlayer.HasStatus(3367) || LocalPlayer.HasStatus(5394)) hit = null;
+        }
         var plan = SelfHealPlan.Evaluate(health, threshold, ExperimentalSelection.Forecasts && InCombat(),
             available, cast, period, hit, selfHealth.Project(health, horizon, now));
+        if (pendingRecovery) plan = plan with { Needed = false, Reason = "Recovery cast, queue or acknowledged effect is already pending" };
         TestingApi.RecordDecision("Survival.SelfCare", new { Action = action, Health = health, Threshold = threshold, Hit = hit, Cast = cast, Available = available, NextGcd = period, Horizon = horizon }, plan);
         return plan.Needed;
     }

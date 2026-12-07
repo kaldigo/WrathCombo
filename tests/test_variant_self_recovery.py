@@ -32,7 +32,7 @@ static class Fixture {
     }}
     internal static class Engine {
         internal static class EncounterDamage { public static bool Needed = true; public static bool ShouldSelfHeal(uint a, float t) => Needed; }
-        internal static class RotationBehaviour { public static bool? Support; }
+        internal static class RotationBehaviour { public static bool? Support; public static bool Managed; }
         internal static class ActionRoutes { public static uint Excluded; public static bool Allowed(uint a) => Excluded != a; }
         internal static class NativeExecution {
             public static bool Legal = true;
@@ -68,9 +68,14 @@ METHOD
         Check(!CheckRecovery(Preset.Cure, 50, 50, out a), "Healthy player spent recovery");
         Engine.EncounterDamage.Needed = true; Cure = 0;
         Check(!CheckRecovery(Preset.Cure, 50, 50, out a), "Unresolved territory action was queried");
-        Console.WriteLine("Production Variant recovery: 14 behavioral checks passed.");
+        Cure = 46939; ECommons.GameHelpers.Player.Job = 35; Engine.RotationBehaviour.Managed = true;
+        Check(!CheckRecovery(Preset.Cure, 50, 50, out a), "Managed Red Mage must use its single coordinated recovery selector");
+        Engine.RotationBehaviour.Managed = false;
+        Check(CheckRecovery(Preset.Cure, 50, null, out a) && a == Cure, "Unmanaged Red Mage retains existing Variant recovery");
+        Console.WriteLine("Production Variant recovery: 16 behavioral checks passed.");
     }
 }
+namespace ECommons.GameHelpers { static class Player { public static uint Job = 19; } }
 '''.replace('METHOD', method), encoding='utf-8')
             result = subprocess.run(['dotnet', 'run', '--project', str(path / 'Test.csproj'), '-p:UseSharedCompilation=false'], capture_output=True, text=True, timeout=120)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
