@@ -205,6 +205,7 @@ internal unsafe class AutoRotationController
             return;
 
         if (TankDefense.TryAutomatic()) return;
+        if (RDM.TryAutomaticHealerRaise()) return;
         if (RDM.TryAutomaticSelfHealing()) return;
         if (TankPull.Tick()) return;
         OccultEventTargets.AcquireVisible(cfg.DPSSettings.MaxDistance);

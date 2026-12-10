@@ -105,7 +105,7 @@ internal abstract partial class CustomCombo : CustomComboFunctions
         using var mudraScope = NIN.BeginTestingMudra(actionID);
         if (Engine.ExperimentalSelection.ActiveMachinist) MCH.BeginTestingSelection();
         RDM.ProtectMeleeSequence(actionID, Preset);
-        uint resultingActionID = Engine.ActionRoutes.Filter(RDM.TrySelfHealing(actionID, Preset, out var selection) || Engine.PreparedCast.Continue(actionID, Preset, out selection) || SMN.TryContinuePreparation(actionID, Preset, out selection) || Engine.HealerSelection.TrySelect(actionID, Preset, out selection) || SGE.TryTestingSelection(actionID, Preset, out selection) || RDM.TryTestingSelection(actionID, Preset, out selection) || DNC.TryTestingDance(actionID, Preset, out selection) ? selection : Invoke(actionID));
+        uint resultingActionID = Engine.ActionRoutes.Filter(RDM.TrySupportRaise(actionID, Preset, out var selection) || RDM.TrySelfHealing(actionID, Preset, out selection) || Engine.PreparedCast.Continue(actionID, Preset, out selection) || SMN.TryContinuePreparation(actionID, Preset, out selection) || Engine.HealerSelection.TrySelect(actionID, Preset, out selection) || SGE.TryTestingSelection(actionID, Preset, out selection) || RDM.TryTestingSelection(actionID, Preset, out selection) || DNC.TryTestingDance(actionID, Preset, out selection) ? selection : Invoke(actionID));
         Engine.TestingApi.Observe("Provider.Result:" + Preset, actionID, resultingActionID);
         resultingActionID = PCT.BindSwiftcast(actionID, resultingActionID, Preset);
         resultingActionID = RDM.BindSwiftcast(actionID, resultingActionID, Preset);
