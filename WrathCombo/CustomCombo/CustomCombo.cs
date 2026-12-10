@@ -122,6 +122,8 @@ internal abstract partial class CustomCombo : CustomComboFunctions
         if ((Engine.ExperimentalSelection.ActiveDrg || Engine.ExperimentalSelection.ActiveTargets) && resultingActionID != actionID)
             resultingActionID = Engine.SelectionRuntime.RetargetEnemy(actionID, resultingActionID, PresetStorage.AllPresets[Preset].AutoAction is { IsHeal: false });
 
+        global::WrathCombo.Services.IPC.UpcomingPositionalHintService.ObserveSelection(actionID, Preset, resultingActionID);
+
         var presetException = _presetsAllowedToReturnUnchanged
             .TryGetValue(Preset, out var actionException);
         var hasException = presetException && resultingActionID == actionException;

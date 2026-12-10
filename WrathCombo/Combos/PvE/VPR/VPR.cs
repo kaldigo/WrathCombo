@@ -17,8 +17,6 @@ internal partial class VPR : Melee
             if (!CustomActionHelper.OneButtonRotationChecker(actionID, CustomActionType.SingleTargetDPS, SteelFangs))
                 return actionID;
 
-            ReportVPRPositionalHints(vicewinderBuffPrio: false);
-
             if (ContentSpecificActions.TryGet(ref actionID, out uint contentAction, secondWindThreshold: 40))
                 return contentAction;
 
@@ -143,8 +141,6 @@ internal partial class VPR : Melee
         {
             if (!CustomActionHelper.OneButtonRotationChecker(actionID, CustomActionType.SingleTargetDPS, SteelFangs))
                 return actionID;
-
-            ReportVPRPositionalHints(VPR_VicewinderBuffPrio);
 
             if (IsEnabled(Preset.VPR_ST_Opener) && Opener().FullOpener(ref actionID))
                 return actionID;

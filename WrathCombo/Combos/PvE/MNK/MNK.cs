@@ -16,8 +16,6 @@ internal partial class MNK : Melee
             if (!CustomActionHelper.OneButtonRotationChecker(actionID, CustomActionType.SingleTargetDPS, Bootshine, LeapingOpo))
                 return actionID;
 
-            ReportMNKPositionalHints();
-
             if (UseMeditate())
                 return OriginalHook(SteeledMeditation);
 
@@ -164,8 +162,6 @@ internal partial class MNK : Melee
         {
             if (!CustomActionHelper.OneButtonRotationChecker(actionID, CustomActionType.SingleTargetDPS, Bootshine, LeapingOpo))
                 return actionID;
-
-            ReportMNKPositionalHints();
 
             if (IsEnabled(Preset.MNK_STUseOpener) &&
                 Opener().FullOpener(ref actionID))

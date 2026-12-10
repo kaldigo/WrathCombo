@@ -14,8 +14,6 @@ internal partial class RPR : Melee
         {
             if (!CustomActionHelper.OneButtonRotationChecker(actionID, CustomActionType.SingleTargetDPS, Slice)) return actionID;
 
-            ReportRPRPositionalHints();
-
             if (ActionLearned(Soulsow) &&
                 !LocalPlayer.HasStatus(Buffs.Soulsow) &&
                 !PartyInCombat())
@@ -175,8 +173,6 @@ internal partial class RPR : Melee
         protected override uint Invoke(uint actionID)
         {
             if (!CustomActionHelper.OneButtonRotationChecker(actionID, CustomActionType.SingleTargetDPS, Slice)) return actionID;
-
-            ReportRPRPositionalHints();
 
             int positionalChoice = RPR_Positional;
 

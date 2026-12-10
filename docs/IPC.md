@@ -72,15 +72,23 @@ Use [WrathCombo.API](https://github.com/PunishXIV/WrathCombo.API) `0.5.7+` for
 |-------|-------|--------|
 | 0 | Direction | `0` None, `1` Rear, `2` Flank, `3` Unknown |
 | 1 | ActionId | Expected positional GCD |
-| 2 | GcdsUntil | `1`–`3` GCDs before the positional |
+| 2 | GcdsUntil | `1`: positional belongs to the resolver-selected next GCD |
 | 3 | TargetObjectId | Target entity id |
 | 4 | ExpiresInMs | Remaining validity (refresh on pull after events) |
 | 5 | CurrentAngle | `0` Front, `1` Flank, `2` Rear, `3` Unknown |
 | 6 | IsSatisfied | `1` if player is already on the required facing |
 
-Hints are emitted conservatively from one-button ST rotations for DRG, MNK, VPR,
-NIN, SAM, and RPR when the next positional is deterministic. `GcdsUntil = 2` is
-only reported when the following two GCDs are predictable.
+Hints come from the completed rotation selection for DRG, MNK, VPR, NIN, SAM and
+RPR. They describe the next selected GCD, including a GCD planned behind an oGCD,
+rather than a separate two/three-GCD combo forecast. Non-positional selections,
+including burst and AoE attacks, clear the hint. Passive AoE-icon updates do not
+overwrite the ST preview; an automatic route or manual press takes precedence.
+
+Predictions are bound to the same player, job and recipient and expire after
+500ms without a new resolver result. Polling updates live facing but never renews
+prediction lifetime or changes its recipient. Consumers should poll while visible
+(Avarice testing 2.2.0.15 polls every 50ms); change events are not heartbeats.
+True North, death, PvP, target loss, and omnidirectional enemies suppress hints.
 
 ### Avarice consumer example (C#)
 
@@ -119,9 +127,9 @@ public sealed class WrathPositionalBridge : IDisposable
 ### Manual validation
 
 1. Enable a one-button ST combo on a melee job with positionals (e.g. DRG Simple).
-2. Target a boss that requires positionals; confirm hint appears ~2 GCDs before
-   Chaos Thrust / Wheeling Thrust / Fang and Claw as applicable.
-3. Confirm `GcdsUntil` decrements to `1` on the GCD before the positional.
+2. Target a boss that requires positionals; confirm the hint matches the next GCD
+   shown on the selected rotation button, including upgraded action IDs.
+3. Confirm `GcdsUntil` is `1`; burst/AoE actions without positionals clear the hint.
 4. Confirm hint clears on target loss, omnidirectional target, combo timeout, job
    change, and after the positional resolves.
 5. Subscribe to `OnUpcomingPositionalHint` and verify events fire only on changes.
