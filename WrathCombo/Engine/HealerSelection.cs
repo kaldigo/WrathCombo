@@ -60,6 +60,7 @@ internal static partial class HealerSelection
     internal static bool TrySelect(uint input, Preset preset, out uint action)
     {
         action = input;
+        if (Job == 6) return TryConjurerDamageSupport(input, preset, out action);
         if (!ExperimentalSelection.ActiveHealer) return false;
         using var timing = AccordDiagnostics.PerformanceTimings.Measure(AccordDiagnostics.TimedPath.HealerSelection);
         if (preset == Preset.ALL_Healer_Raise && input == RaiseSpell)
