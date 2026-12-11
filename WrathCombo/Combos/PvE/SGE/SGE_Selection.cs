@@ -27,7 +27,7 @@ internal partial class SGE
             selected = SelectionRuntime.SelectAlly(Diagnosis, priorityRecipient);
         if (selected.Recipient is not { } recipient || Svc.Objects.SearchById(recipient) is not { } target ||
             !HealerSelection.UrgentHealth(GetTargetHPPercent(target, forceUsePending: true), recipient)) return null;
-        if (IsEnabled(Preset.SGE_ST_Simple_Heal))
+        if (IsEnabled(Preset.SGE_ST_Simple_Heal) || IsEnabled(Preset.SGE_ST_Simple_DPS))
             foreach (uint spell in new[] { Taurochole, Druochole, Pepsis })
             {
                 if (!ActionRoutes.Allowed(spell) || !TryHealingRecipient(spell, recipient, out var actual) ||
@@ -170,10 +170,11 @@ internal partial class SGE
     {
         action = input;
         if (!ExperimentalSelection.ActiveSage) return false;
-        bool stHeal = preset == Preset.SGE_ST_Advanced_Heal && CustomActionHelper.OneButtonRotationChecker(input, CustomActionType.SingleTargetHeals, Diagnosis);
-        bool aoeHeal = preset == Preset.SGE_AoE_Advanced_Heal && CustomActionHelper.OneButtonRotationChecker(input, CustomActionType.AoEHeals, Prognosis);
-        bool stDamage = preset == Preset.SGE_ST_Advanced_DPS && CustomActionHelper.OneButtonRotationChecker(input, CustomActionType.SingleTargetDPS, Dosis, Dosis2, Dosis3);
-        bool aoeDamage = preset == Preset.SGE_AoE_Advanced_DPS && CustomActionHelper.OneButtonRotationChecker(input, CustomActionType.AoEDPS, Dyskrasia, Dyskrasia2);
+        bool simple = preset is Preset.SGE_ST_Simple_DPS or Preset.SGE_AoE_Simple_DPS or Preset.SGE_ST_Simple_Heal or Preset.SGE_AoE_Simple_Heal;
+        bool stHeal = (preset == Preset.SGE_ST_Advanced_Heal || preset == Preset.SGE_ST_Simple_Heal && SelectionRuntime.Automatic) && CustomActionHelper.OneButtonRotationChecker(input, CustomActionType.SingleTargetHeals, Diagnosis);
+        bool aoeHeal = (preset == Preset.SGE_AoE_Advanced_Heal || preset == Preset.SGE_AoE_Simple_Heal && SelectionRuntime.Automatic) && CustomActionHelper.OneButtonRotationChecker(input, CustomActionType.AoEHeals, Prognosis);
+        bool stDamage = preset is Preset.SGE_ST_Advanced_DPS or Preset.SGE_ST_Simple_DPS && CustomActionHelper.OneButtonRotationChecker(input, CustomActionType.SingleTargetDPS, Dosis, Dosis2, Dosis3);
+        bool aoeDamage = preset is Preset.SGE_AoE_Advanced_DPS or Preset.SGE_AoE_Simple_DPS && CustomActionHelper.OneButtonRotationChecker(input, CustomActionType.AoEDPS, Dyskrasia, Dyskrasia2);
         if (!stHeal && !aoeHeal && !stDamage && !aoeDamage) return false;
         if ((!stDamage && !aoeDamage || ExperimentalSelection.EffectiveHealing) &&
             UrgentRecovery(input, !stDamage && !aoeDamage || ExperimentalSelection.EffectiveHealingGcds) is { } urgent)
@@ -184,10 +185,12 @@ internal partial class SGE
         bool gcds = !damage || ExperimentalSelection.EffectiveHealingGcds;
         if (AutomaticPrevention(aoeHeal || damage, stHeal || damage, input, gcds) is { } prevention)
         { action = prevention.Action; return true; }
-        if (!damage && TryTestingUtility(ref action, aoeHeal)) return true;
-        if (aoeHeal || aoeDamage)
+        bool area = HealerPartyNeeds.UseArea(aoeHeal || aoeDamage, damage);
+        if (simple) return TrySimplePartyRecovery(input, area, gcds, out action);
+        if (!damage && TryTestingUtility(ref action, area)) return true;
+        if (area)
         {
-            float hp = GetPartyAvgHPPercent();
+            float hp = SelectionRuntime.Automatic || damage ? HealerPartyNeeds.Current.Health : GetPartyAvgHPPercent();
             if (CanWeave())
                 for (int priority = 0; priority < Config.SGE_AoE_Heals_Priority.Count; priority++)
                 {
@@ -328,10 +331,10 @@ internal partial class SGE
         return true;
     }
 
-    private static bool SelectPrognosis(ref uint input, float? deadline = null, long preventionEvent = 0)
+    private static bool SelectPrognosis(ref uint input, float? deadline = null, long preventionEvent = 0, bool simpleMode = false)
     {
         uint followup = ActionLearned(EukrasianPrognosis2) ? EukrasianPrognosis2 : EukrasianPrognosis;
-        bool simple = IsEnabled(Preset.SGE_AoE_Simple_Heal);
+        bool simple = simpleMode || IsEnabled(Preset.SGE_AoE_Simple_Heal);
         int coverageLimit = simple ? 50 : Config.SGE_AoE_Adv_Heal_EPrognosisOption;
         bool needed = GetPartyBuffPercent(Buffs.EukrasianPrognosis) <= coverageLimit &&
             GetPartyBuffPercent(SCH.Buffs.Galvanize) <= coverageLimit;

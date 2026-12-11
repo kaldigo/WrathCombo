@@ -64,8 +64,7 @@ internal static partial class HealerSelection
         using var timing = AccordDiagnostics.PerformanceTimings.Measure(AccordDiagnostics.TimedPath.HealerSelection);
         if (preset == Preset.ALL_Healer_Raise && input == RaiseSpell)
         { action = Raise(input)?.Action ?? All.Cease; return true; }
-        bool damageInput = input is All.SingleTargetDPS or All.AoEDPS or PveIntentRouting.FullRotation && IsDamageProvider(preset) &&
-            CustomActionHelper.OneButtonRotationChecker(input, CustomActionHelper.GetTypeByAttribute(preset.Attributes().AutoAction));
+        bool damageInput = IsHealingDamageInput(input, preset);
         bool mayHeal = preset.Attributes().AutoAction is { IsHeal: true } || damageInput && ExperimentalSelection.EffectiveHealing;
         if (mayHeal && UrgentRecovery(input, !damageInput || ExperimentalSelection.EffectiveHealingGcds) is { } urgent)
         { action = urgent.Action; return true; }
@@ -95,8 +94,8 @@ internal static partial class HealerSelection
         bool area = preset is Preset.WHM_AoEHeals or Preset.SCH_AoE_Heal or Preset.AST_AoE_Heals &&
             CustomActionHelper.OneButtonRotationChecker(input, CustomActionType.AoEHeals,
                 Job switch { 24 => WHM.Medica1, 28 => SCH.Succor, _ => AST.Config.AST_AoE_SimpleHeals_AltMode > 0 ? AST.Helios : AST.AspectedHelios }, PartyHeal);
-        // Custom damage controls have a single shared identity across jobs. Native damage
-        // replacements continue through their original provider unless explicitly mapped here.
+        // Both custom controls and enabled native rotation roots use the same
+        // healing permission and party-needs selector.
         bool damage = damageInput;
         if (!st && !area && !damage) return false;
         if (Continuation(input) is { } continuation) { action = continuation.Action; return true; }
@@ -173,25 +172,28 @@ internal static partial class HealerSelection
 
     internal static unsafe SelectionDecision? Recovery(uint input, bool area, bool gcds, bool explicitHeal)
     {
-        var selected = SelectionRuntime.SelectAlly(BasicHeal);
-        if (selected.Recipient is not { } targetId) return null;
+        area = HealerPartyNeeds.UseArea(area, !explicitHeal);
         if (area)
         {
             if (Job == 33 && RotationBehaviour.Support != false && GetPartyAvgHPPercent() < 50 &&
                 LocalPlayer.HasStatus(AST.Buffs.Macrocosmos) && OriginalHook(AST.Macrocosmos) == AST.MicroCosmos &&
                 Ready(input, AST.MicroCosmos, Self, "Release accumulated Macrocosmos recovery without requiring a forecast") is { } macro) return macro;
-            var partyHeal = RecoveryFor(input, targetId, true, gcds, explicitHeal);
-            if (partyHeal is not null || explicitHeal) return partyHeal;
+            var partyHeal = RecoveryFor(input, Self, true, gcds, explicitHeal);
+            if (partyHeal is not null || explicitHeal && !SelectionRuntime.Automatic) return partyHeal;
             // Multiple enemies do not imply group damage. Check the selected
             // ally's own health before giving the damage button back to Holy.
         }
-        return RecoveryFor(input, targetId, false, gcds, explicitHeal);
+        var selected = SelectionRuntime.SelectAlly(BasicHeal);
+        return selected.Recipient is { } targetId ? RecoveryFor(input, targetId, false, gcds, explicitHeal) : null;
     }
 
     private static unsafe SelectionDecision? RecoveryFor(uint input, ulong targetId, bool area, bool gcds, bool explicitHeal, bool urgent = false)
     {
         var target = Svc.Objects.SearchById(targetId);
-        float hp = area ? GetPartyAvgHPPercent() : GetTargetHPPercent(target, forceUsePending: true);
+        float hp = area ? (SelectionRuntime.Automatic || !explicitHeal ? HealerPartyNeeds.Current.Health : GetPartyAvgHPPercent())
+            : GetTargetHPPercent(target, forceUsePending: true);
+        if (!urgent && (SelectionRuntime.Automatic || !explicitHeal) && SimpleRecoveryEnabled(area) && target is IBattleChara simpleTarget)
+            return SimpleRecovery(input, simpleTarget, area, gcds, hp);
         var priorities = Job switch
         {
             24 => area ? WHM.Config.WHM_AoE_Heals_Priority : WHM.Config.WHM_ST_Heals_Priority,
@@ -208,6 +210,7 @@ internal static partial class HealerSelection
                 28 => area ? SCH.GetMatchingConfigAoE(index, out spell, out enabled) : SCH.GetMatchingConfigST(index, target, out spell, out enabled),
                 _ => area ? AST.GetMatchingConfigAoE(index, out spell, out enabled) : AST.GetMatchingConfigST(index, target, out spell, out enabled),
             };
+            if (Job == 24 && spell == WHM.Asylum && SupportAsylumAllowed) enabled = true;
             // Recitation supplies the otherwise missing Aetherflow cost. Eligibility must
             // consider that planned preparation, without spending it during a preview.
             if (Job == 28 && area && spell == SCH.Indomitability &&

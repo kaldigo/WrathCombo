@@ -26,6 +26,7 @@ internal static partial class HealerSelection
         if (!st && !area) return false;
         if (UrgentRecovery(input) is { } urgent) { action = urgent.Action; return true; }
         if (Continuation(input) is { } committed) { action = committed.Action; return true; }
+        area = HealerPartyNeeds.UseArea(area, false);
         if (Job == 24 && st && ContentSpecificActions.TryGet(ref action, out var content, healing: true))
         { action = content; return true; }
         if (Prevention(input, true, true) is { } prevention) { action = prevention.Action; return true; }
@@ -43,6 +44,33 @@ internal static partial class HealerSelection
         }
         action = All.Cease;
         return true;
+    }
+
+    private static bool SimpleRecoveryEnabled(bool area) => Job switch
+    {
+        24 => IsEnabled(area ? Preset.WHM_Simple_AoEHeals : Preset.WHM_SimpleSTHeals),
+        28 => IsEnabled(area ? Preset.SCH_Simple_AoE_Heal : Preset.SCH_Simple_ST_Heal),
+        33 => IsEnabled(area ? Preset.AST_Simple_AoE_Heals : Preset.AST_Simple_ST_Heals),
+        _ => false,
+    };
+
+    private static SelectionDecision? SimpleRecovery(uint input, IBattleChara target, bool area, bool gcds, float hp)
+    {
+        if (hp >= 80) return null;
+        foreach (var candidate in SimpleCandidates(area, target))
+        {
+            if (candidate.Action == OriginalHook(AST.AstralDraw) || candidate.Action == SCH.Dissipation) continue;
+            if (RotationBehaviour.Protection == false && EventPurpose(candidate.Action, 1) is PreventionPurpose.Reduction or PreventionPurpose.Shield) continue;
+            if (candidate.Action == WHM.Asylum && !SupportAsylumAllowed) continue;
+            bool gcd = IsGcd(candidate.Action);
+            if ((!gcds && (gcd || candidate.Followup != 0 && IsGcd(candidate.Followup))) ||
+                !gcd && !CanWeave() && InCombat()) continue;
+            var decision = candidate.Followup == 0
+                ? Ready(input, candidate.Action, candidate.Recipient, "Simple recovery from nearby party needs", candidate.EventId)
+                : Prepare(input, candidate.Followup, candidate.Recipient, candidate.Action, 0, null, candidate.EventId);
+            if (decision is not null) return decision;
+        }
+        return null;
     }
 
     private static IEnumerable<SimpleCandidate> SimpleCandidates(bool area, IBattleChara target)

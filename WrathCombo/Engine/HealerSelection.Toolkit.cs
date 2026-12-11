@@ -30,6 +30,7 @@ internal static partial class HealerSelection
         switch (Job)
         {
             case 24:
+                yield return (WHM.Asylum, SupportAsylumAllowed, 0, 5);
                 WHM.GetMatchingConfigAoE(8, Player.Object, out action, out enabled);
                 yield return (action, enabled, 0, 5);
                 WHM.GetMatchingConfigAoE(4, Player.Object, out action, out enabled);

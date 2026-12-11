@@ -17,6 +17,7 @@ class HolyRecoveryTests(unittest.TestCase):
 record SelectionDecision(uint Action, ulong Recipient);
 record Target(ulong? Recipient);
 static class SelectionRuntime {
+    public static bool Automatic;
     public static Target SelectAlly(uint action) => new(268581823);
 }
 static class Replay {
@@ -31,6 +32,12 @@ static class Replay {
     static float GetPartyAvgHPPercent() => (tankHP + 3 * otherHP) / 4;
     static uint OriginalHook(uint action) => action == AST.Macrocosmos && LocalPlayer.Macro ? AST.MicroCosmos : action;
     static bool allowed = true;
+    // The production party snapshot has its own linked-source suite. Model its
+    // party-vs-tank routing here while retaining this synced-job fallback replay.
+    static class HealerPartyNeeds {
+        public static bool UseArea(bool area, bool damage) =>
+            SelectionRuntime.Automatic || damage ? otherHP < 90 : area;
+    }
     static bool RecipientFor(uint spell, ulong id, out ulong target) { target = spell == PartyHeal ? Healer : id; return true; }
     static SelectionDecision? Ready(uint input, uint action, ulong target, string reason) =>
         allowed ? new(action, target) : null;
