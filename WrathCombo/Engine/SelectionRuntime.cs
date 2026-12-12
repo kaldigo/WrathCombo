@@ -36,7 +36,7 @@ internal static class SelectionRuntime
     }
     internal static IDisposable? EnterEnemyEvaluation(uint input)
     {
-        if (!ExperimentalSelection.ActiveTargets || !automatic && input < 1000000) return null;
+        if ((!ExperimentalSelection.ActiveTargets && PveIntentRouting.GatheringRecipient == null) || !automatic && input < 1000000) return null;
         var scope = new EnemyEvaluation(enemyEvaluation);
         enemyEvaluation = scope;
         return scope;
@@ -74,7 +74,7 @@ internal static class SelectionRuntime
             row.CastType is not (1 or 2 or 3 or 4 or 10) || !row.CanTargetHostile && !(row.CanTargetSelf && row.CastType == 2)) return;
         // Root geometry chooses the rotation's context once. A later action may fail its
         // own validation, but must not move a DoT/proc decision to an unchecked enemy.
-        scope.Recipient = SelectEnemy(root, validateDamage: false).Recipient;
+        scope.Recipient = PveIntentRouting.GatheringRecipient ?? SelectEnemy(root, validateDamage: false).Recipient;
         scope.Initialized = true;
     }
     private sealed class Scope : IDisposable

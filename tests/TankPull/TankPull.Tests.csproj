@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><AllowUnsafeBlocks>true</AllowUnsafeBlocks></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../WrathCombo/Engine/TankPull.cs" Link="TankPull.cs" />
+    <Compile Include="../../WrathCombo/Engine/TankPull.Manual.cs" Link="TankPull.Manual.cs" />
+    <Compile Include="../../WrathCombo/Engine/PveIntentRouting.cs" Link="PveIntentRouting.cs" />
+    <Compile Include="../../WrathCombo/Engine/Selection/AdaptiveDamage.cs" Link="AdaptiveDamage.cs" />
+  </ItemGroup>
+</Project>

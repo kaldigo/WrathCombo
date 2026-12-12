@@ -17,9 +17,11 @@ internal static class PveIntentRouting
     private static readonly Selection.AdaptiveDamage choice = new();
     private static string context = "";
     private static bool active, area, previewArea;
+    private static ulong? gatheringTarget;
     private static (uint Action, bool Area, long At) pending;
     internal static bool IsDamageButton(uint input) => input is All.SingleTargetDPS or All.AoEDPS or FullRotation;
     internal static bool Area => active && area;
+    internal static ulong? GatheringRecipient => active ? gatheringTarget : null;
     internal static uint RouteInput(uint input) => input == FullRotation && !InPvP() ? ((active ? area : previewArea) ? All.AoEDPS : All.SingleTargetDPS) : input;
     private static void Context()
     {
@@ -30,8 +32,9 @@ internal static class PveIntentRouting
     internal static IDisposable Enter(uint input)
     {
         Context();
-        var previous = (active, area);
+        var previous = (active, area, gatheringTarget);
         active = input == FullRotation && !InPvP();
+        gatheringTarget = null;
         if (active)
         {
             uint root = Options.Job switch
@@ -49,9 +52,14 @@ internal static class PveIntentRouting
             int hits = available ? SelectionRuntime.DamageCoverage(root) ?? NumberOfEnemiesInRange(OriginalHook(root), CurrentTarget, true) : 0;
             int threshold = Service.Configuration.RotationConfig.DPSSettings.DPSAoETargets ?? int.MaxValue;
             area = choice.Select(available, hits, threshold, Options.Job == 30 && NIN.InMudra);
+            if (available && TankPull.GatheringTarget() is { } nearby)
+            {
+                gatheringTarget = nearby;
+                area = true;
+            }
             previewArea = area;
         }
-        return new Scope(() => (active, area) = previous);
+        return new Scope(() => (active, area, gatheringTarget) = previous);
     }
     private sealed class Scope(Action exit) : IDisposable { public void Dispose() => exit(); }
     internal static bool? Matches(uint input, CustomActionType type) => active && input == FullRotation

@@ -40,6 +40,7 @@ try {
         Invoke-DotNet @('run','--project','tests/RdmRaise/RdmRaise.Tests.csproj','-c','Release','-p:UseSharedCompilation=false')
         Invoke-DotNet @('run','--project','tests/Positionals/Positionals.Tests.csproj','-c','Release','-p:UseSharedCompilation=false')
         Invoke-DotNet @('run','--project','tests/PartyHealing/PartyHealing.Tests.csproj','-c','Release','-p:UseSharedCompilation=false')
+        Invoke-DotNet @('run','--project','tests/TankPull/TankPull.Tests.csproj','-c','Release','-p:UseSharedCompilation=false')
         if (-not $ClientSourceRoot) { $ClientSourceRoot=Get-PinnedSource 'kaldigo/FFXIVAccord' 'client-validation.ref' '.client-validation' }
         $tests=Join-Path $ClientSourceRoot 'tests/Accord.Tests.csproj'
         $dll=Join-Path $root 'WrathCombo/bin/WrathCombo/Release/WrathCombo.dll'

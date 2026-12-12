@@ -12,7 +12,7 @@ using static WrathCombo.CustomComboNS.Functions.CustomComboFunctions;
 
 namespace WrathCombo.Engine;
 
-internal static class TankPull
+internal static partial class TankPull
 {
     internal const uint Button = 1_000_019;
     private static long manualUntil, gatheringUntil, nextDiagnostic;
@@ -34,36 +34,6 @@ internal static class TankPull
         action != 0 && ActionLearned(action) && InActionRange(action, target) &&
         ActionReadyForTarget(action, target.GameObjectId, true, true) &&
         ActionManager.Instance()->GetActionStatus(ActionType.Action, action, target.GameObjectId) == 0;
-    internal static uint Preview()
-    {
-        if (!Player.Available || !IsTank || InPvP()) return All.Cease;
-        if (Svc.Targets.Target is not IBattleChara { IsDead: false, IsTargetable: true } enemy || !enemy.IsHostile())
-            return ActionLearned(Actions.Ranged) ? Actions.Ranged : Actions.Basic;
-        return Choose(enemy);
-    }
-    private static uint Choose(IBattleChara enemy)
-    {
-        if (InArea(enemy) && Usable(Actions.Area, Player.Object!)) return Actions.Area;
-        if (Usable(Actions.Ranged, enemy)) return Actions.Ranged;
-        if (Usable(RoleActions.Tank.Provoke, enemy)) return RoleActions.Tank.Provoke;
-        if (!ActionLearned(Actions.Ranged) && Usable(Actions.Basic, enemy)) return Actions.Basic;
-        return ActionLearned(Actions.Ranged) ? Actions.Ranged : Actions.Basic;
-    }
-    internal static unsafe bool Press()
-    {
-        if (!Player.Available || Player.IsDead || !IsTank || InPvP() ||
-            Svc.Targets.Target is not IBattleChara { IsDead: false, IsTargetable: true } enemy || !enemy.IsHostile())
-            return false;
-        uint action = Choose(enemy);
-        ulong target = action == Actions.Area ? Player.Object!.GameObjectId : enemy.GameObjectId;
-        // Hold the exact native action and recipient through game queue replay.
-        manualUntil = Environment.TickCount64 + 600;
-        using var scope = AutomationOwnership.QueuedExternalScope();
-        bool accepted = ActionManager.Instance()->UseAction(ActionType.Action, action, target);
-        AccordDiagnostics.DiagnosticLog.Event("Tank.Pull.Manual", () => new { action, Target = enemy.GameObjectId, accepted });
-        return accepted;
-    }
-
     private static unsafe bool Protected(IBattleChara enemy) => enemy.IsBoss() ||
         enemy.TargetObject is IBattleChara { IsDead: false } owner && owner.GameObjectId != Player.Object!.GameObjectId &&
         (uint)owner.ClassJob.RowId is 1 or 3 or 19 or 21 or 32 or 37;

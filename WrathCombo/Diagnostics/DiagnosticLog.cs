@@ -92,7 +92,7 @@ internal static class DiagnosticLog
         }
     }
     private static bool BackgroundCheck(string kind) =>
-        kind is "Decision.Healing.PartyNeeds" or "Execution.Wait" or "Preparation.Wait" or "Decision.Survival.SelfCare" or "Decision.SMN.ElementalPhase" or "Decision.BRD.TargetLifetime" or "Decision.GcdPlan" or "Decision.Healing.Landing" or "Decision.Healing.MitigationCoverage"
+        kind is "Tank.Pull.Gathering" or "Decision.Healing.PartyNeeds" or "Execution.Wait" or "Preparation.Wait" or "Decision.Survival.SelfCare" or "Decision.SMN.ElementalPhase" or "Decision.BRD.TargetLifetime" or "Decision.GcdPlan" or "Decision.Healing.Landing" or "Decision.Healing.MitigationCoverage"
         or "Decision.GNB.BurstPayoff" or "Decision.GNB.PlannedGcd" or "Decision.VPR.PhaseDuration" or "Decision.WAR.BurstDuration"
         or "Decision.MCH.Reassemble" or "Decision.DRG.LifeSurge" or "Decision.DNC.EntryBudget"
         or "Decision.PLD.Burst" or "Decision.Preparation" or "Decision.MNK.AcceptedPhase"
