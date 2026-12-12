@@ -29,18 +29,18 @@ internal static class ExperimentalSelection
     internal static bool ActiveBlueMage => Observed("ActiveBlueMage", BlueMage && !Svc.ClientState.IsPvP && (uint)Player.Job == 36);
     internal static bool ActiveBeastmaster => Observed("ActiveBeastmaster", Beastmaster && !Svc.ClientState.IsPvP && (uint)Player.Job == 43);
     internal static bool ActiveDancer => Observed("ActiveDancer", Dancer && !Svc.ClientState.IsPvP && (uint)Player.Job == 38);
-    internal static bool ActiveMonk => Observed("ActiveMonk", Monk && !Svc.ClientState.IsPvP && (uint)Player.Job == 20);
-    internal static bool ActiveNinja => Observed("ActiveNinja", Ninja && !Svc.ClientState.IsPvP && (uint)Player.Job == 30);
+    internal static bool ActiveMonk => Observed("ActiveMonk", Monk && !Svc.ClientState.IsPvP && Options.Job == 20);
+    internal static bool ActiveNinja => Observed("ActiveNinja", Ninja && !Svc.ClientState.IsPvP && Options.Job == 30);
     internal static bool ActiveSamurai => Observed("ActiveSamurai", Samurai && !Svc.ClientState.IsPvP && (uint)Player.Job == 34);
-    internal static bool ActiveBlackMage => Observed("ActiveBlackMage", BlackMage && !Svc.ClientState.IsPvP && (uint)Player.Job == 25);
+    internal static bool ActiveBlackMage => Observed("ActiveBlackMage", BlackMage && !Svc.ClientState.IsPvP && Options.Job == 25);
     internal static bool ActivePictomancer => Observed("ActivePictomancer", Pictomancer && !Svc.ClientState.IsPvP && (uint)Player.Job == 42);
     internal static bool ActiveRedMage => Observed("ActiveRedMage", RedMage && !Svc.ClientState.IsPvP && (uint)Player.Job == 35);
     internal static bool ActivePreparedCaster => Observed("ActivePreparedCaster", ActiveSummoner || ActiveRedMage);
     internal static bool ActivePreparedAction => Observed("ActivePreparedAction", ActivePreparedCaster || ActiveBlackMage || ActivePictomancer || ActiveMachinist || ActiveBlueMage || ActivePvpMachinist);
-    internal static bool ActiveSummoner => Observed("ActiveSummoner", Summoner && !Svc.ClientState.IsPvP && (uint)Player.Job == 27);
+    internal static bool ActiveSummoner => Observed("ActiveSummoner", Summoner && !Svc.ClientState.IsPvP && Options.Job == 27);
     internal static bool ActiveViper => Observed("ActiveViper", Viper && !Svc.ClientState.IsPvP && (uint)Player.Job == 41);
     internal static bool ActiveReaper => Observed("ActiveReaper", Reaper && !Svc.ClientState.IsPvP && (uint)Player.Job == 39);
-    internal static bool ActiveBard => Observed("ActiveBard", Bard && !Svc.ClientState.IsPvP && (uint)Player.Job == 23);
+    internal static bool ActiveBard => Observed("ActiveBard", Bard && !Svc.ClientState.IsPvP && Options.Job == 23);
     internal static bool Paladin { get; private set; }
     internal static bool Warrior { get; private set; }
     internal static bool Gunbreaker { get; private set; }
@@ -50,16 +50,16 @@ internal static class ExperimentalSelection
     internal static bool ActivePvpMachinist => Observed("ActivePvpMachinist", PvpMachinist && Svc.ClientState.IsPvP && (uint)Player.Job == 31);
     internal static bool ActiveGunbreaker => Observed("ActiveGunbreaker", Gunbreaker && !Svc.ClientState.IsPvP && (uint)Player.Job == 37);
     internal static bool DarkKnight { get; private set; }
-    internal static bool ActiveWarrior => Observed("ActiveWarrior", Warrior && !Svc.ClientState.IsPvP && (uint)Player.Job == 21);
+    internal static bool ActiveWarrior => Observed("ActiveWarrior", Warrior && !Svc.ClientState.IsPvP && Options.Job == 21);
     internal static bool ActiveDarkKnight => Observed("ActiveDarkKnight", DarkKnight && !Svc.ClientState.IsPvP && (uint)Player.Job == 32);
-    internal static bool ActivePaladin => Observed("ActivePaladin", Paladin && !Svc.ClientState.IsPvP && (uint)Player.Job == 19);
+    internal static bool ActivePaladin => Observed("ActivePaladin", Paladin && !Svc.ClientState.IsPvP && Options.Job == 19);
     internal static bool ActiveMachinist => Observed("ActiveMachinist", Machinist && !Svc.ClientState.IsPvP && (uint)Player.Job == 31);
     internal static bool CompareDrg { get; private set; }
     internal static bool Sage { get; private set; }
     internal static bool Scholar { get; private set; }
     internal static bool Astrologian { get; private set; }
     internal static bool WhiteMage { get; private set; }
-    internal static bool ActiveHealer => Observed("ActiveHealer", !Svc.ClientState.IsPvP && ((uint)Player.Job switch
+    internal static bool ActiveHealer => Observed("ActiveHealer", !Svc.ClientState.IsPvP && (Options.Job switch
     { 24 => WhiteMage || ManagedHealing, 28 => Scholar || ManagedHealing, 33 => Astrologian || ManagedHealing, 40 => Sage || ManagedHealing, _ => false }));
     private static bool ManagedHealing => RotationBehaviour.Preferences?.IncludeHealing == true;
     internal static bool EffectiveHealing => RotationBehaviour.Preferences?.IncludeHealing ?? IncludeHealing;
@@ -97,7 +97,7 @@ internal static class ExperimentalSelection
     internal static bool SwitchEnemyTarget { get; private set; }
     internal static bool SwitchAllyTarget { get; private set; }
     internal static bool ActiveTargets => Observed("ActiveTargets", Svc.ClientState.IsPvP ? PvpTargeting : EnemyTargeting);
-    internal static bool ActiveDrg => Observed("ActiveDrg", Drg && !Svc.ClientState.IsPvP && (uint)Player.Job == 22);
+    internal static bool ActiveDrg => Observed("ActiveDrg", Drg && !Svc.ClientState.IsPvP && Options.Job == 22);
     internal static bool ActiveSage => Observed("ActiveSage", (Sage || ManagedHealing) && !Svc.ClientState.IsPvP && (uint)Player.Job == 40);
     [ThreadStatic] internal static bool LegacyDamage;
     private static bool Observed(string feature, bool active)

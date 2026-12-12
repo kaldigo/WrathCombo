@@ -26,7 +26,7 @@ internal static class HealerPartyNeeds
             uint nextJob = (uint)Player.Job;
             if (frame == Svc.Framework.LastUpdateUTC && player == self.GameObjectId && job == nextJob) return current;
             frame = Svc.Framework.LastUpdateUTC; player = self.GameObjectId; job = nextJob;
-            uint spell = job switch
+            uint spell = Options.Job switch
             {
                 24 => ActionLearned(WHM.AfflatusRapture) ? WHM.AfflatusRapture : WHM.Medica1,
                 28 => OriginalHook(SCH.Succor), 33 => AST.Helios, _ => SGE.Prognosis,

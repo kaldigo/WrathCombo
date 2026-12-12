@@ -31,7 +31,7 @@ class PartyRecoveryRoutingTests(unittest.TestCase):
 using static Fixture;
 using static Helpers;
 class Fixture {
- public static uint Job=24; public const ulong Self=1;
+ public static uint RawJob=24; public static uint Job=>RawJob==6?24:RawJob; public const ulong Self=1;
  public static bool Automatic,PartyArea,Emergency,CustomEnabled,Support=true,Gcds=true,GroupAvailable=true,AllyAvailable=true;
  public static bool? UsedArea;public static bool UsedGcds;
  public static void Reset(){Automatic=PartyArea=Emergency=CustomEnabled=false;Support=Gcds=GroupAvailable=AllyAvailable=true;UsedArea=null;}
@@ -115,8 +115,8 @@ class Tests {
   Check(!HealerSelection.DamageInput(119,Preset.GenericHeal),"Manual healing controls retain their own intent");
   CustomEnabled=true;Check(!HealerSelection.DamageInput(119,Preset.GenericDamage),"A native action stays direct when custom replacement is enabled");
   Check(HealerSelection.DamageInput(1000016,Preset.GenericDamage),"Custom combined controls remain recognized");
-  foreach(uint job in new uint[]{24,28,33}) {
-   Reset();Job=job;PartyArea=true;
+  foreach(uint job in new uint[]{6,24,28,33}) {
+   Reset();RawJob=job;PartyArea=true;
    Check(HealerSelection.Recovery(1,false,true,false)?.Action==100&&UsedArea==true,"ST damage must allow group recovery");
    Reset();Check(HealerSelection.Recovery(1,true,true,false)?.Action==200&&UsedArea==false,"AoE damage must allow ST recovery");
    Reset();PartyArea=true;Check(HealerSelection.Recovery(1,false,true,true)?.Action==200,"Explicit manual ST intent is preserved");

@@ -94,7 +94,7 @@ internal static unsafe class ExecutionSafety
         if (SelectionRuntime.ScriptedOpener) return All.Cease;
         if (!hostile || preset.Attributes().AutoAction is not { IsHeal: false } ||
             SelectionRuntime.Preview(input) is { Purpose: PreventionPurpose.Recovery }) return All.Cease;
-        uint alternative = (uint)Player.Job switch
+        uint alternative = Options.Job switch
         {
             35 => RDM.ForecastAlternative(input, action, preset),
             27 => SMN.ForecastAlternative(input, action, preset),

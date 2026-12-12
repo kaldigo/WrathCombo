@@ -33,12 +33,12 @@ internal static class IntentRouting
         if (!Player.Available || Player.IsDead ||
             !InCombat() || !HasBattleTarget() || !CanWeave() || InPvP()) return 0;
         // Let the DNC damage path finish the accepted channel before protection can cancel it.
-        if ((uint)Player.Job == 38 && DNC.TryImprovisationFinish(out _)) return 0;
+        if (Options.Job == 38 && DNC.TryImprovisationFinish(out _)) return 0;
         // AoE already holds Flamethrower; injected protection must not bypass that hold.
-        if ((uint)Player.Job == 31 && Options.Enabled(Feature.MchFlamethrowerContinuation) &&
+        if (Options.Job == 31 && Options.Enabled(Feature.MchFlamethrowerContinuation) &&
             MCH.HoldingFlamethrower) return 0;
         bool generic = action is All.SingleTargetDPS or All.AoEDPS;
-        bool aoe = action == All.AoEDPS || (uint)Player.Job switch
+        bool aoe = action == All.AoEDPS || Options.Job switch
         {
             20 => action == MNK.ArmOfTheDestroyer || action == OriginalHook(MNK.ArmOfTheDestroyer),
             22 => action == DRG.DoomSpike || action == OriginalHook(DRG.DoomSpike),
@@ -52,19 +52,19 @@ internal static class IntentRouting
             42 => action == PCT.FireIIinRed,
             _ => false,
         };
-        if ((uint)Player.Job == 30 && (NIN.MudraPhase || LocalPlayer.HasStatus(NIN.Buffs.TenChiJin))) return 0;
+        if (Options.Job == 30 && (NIN.MudraPhase || LocalPlayer.HasStatus(NIN.Buffs.TenChiJin))) return 0;
         if (aoe && GroupDamageIncoming())
         {
-            if ((uint)Player.Job is 20 or 22 or 30 or 34 or 39 or 41 && Options.Enabled(Feature.MeleeFeintOnAoe) && RoleActions.Melee.CanFeint())
+            if (Options.Job is 20 or 22 or 30 or 34 or 39 or 41 && Options.Enabled(Feature.MeleeFeintOnAoe) && RoleActions.Melee.CanFeint())
                 return RoleActions.Melee.Feint;
-            if ((uint)Player.Job is 25 or 27 or 35 or 42 && Options.Enabled(Feature.CasterAddleOnAoe) && RoleActions.Caster.CanAddle())
+            if (Options.Job is 25 or 27 or 35 or 42 && Options.Enabled(Feature.CasterAddleOnAoe) && RoleActions.Caster.CanAddle())
                 return RoleActions.Caster.Addle;
-            if (Options.Enabled(Feature.RdmBarrierOnAoe) && (uint)Player.Job == 35 && !JustUsed(RoleActions.Caster.Addle, 6) &&
+            if (Options.Enabled(Feature.RdmBarrierOnAoe) && Options.Job == 35 && !JustUsed(RoleActions.Caster.Addle, 6) &&
                 ActionReady(RDM.MagickBarrier) && !LocalPlayer.HasStatus(RDM.Buffs.MagickBarrier, true) &&
                 NumberOfAlliesInRange(RDM.MagickBarrier) >= GetPartyMembers().Count * .75)
                 return RDM.MagickBarrier;
         }
-        uint rangedMitigation = (uint)Player.Job switch
+        uint rangedMitigation = Options.Job switch
         {
             23 when generic || action is BRD.HeavyShot or BRD.BurstShot or BRD.QuickNock or BRD.Ladonsbite => BRD.Troubadour,
             31 when generic || action is MCH.SplitShot or MCH.HeatedSplitShot or MCH.SpreadShot or MCH.Scattergun => MCH.Tactician,
@@ -72,7 +72,7 @@ internal static class IntentRouting
             _ => 0,
         };
         // Dances are committed sequences: never replace their steps with protection.
-        if ((uint)Player.Job == 38 && (LocalPlayer.HasStatus(DNC.Buffs.StandardStep) || LocalPlayer.HasStatus(DNC.Buffs.TechnicalStep)))
+        if (Options.Job == 38 && (LocalPlayer.HasStatus(DNC.Buffs.StandardStep) || LocalPlayer.HasStatus(DNC.Buffs.TechnicalStep)))
             return 0;
         bool rangedAoe = action == All.AoEDPS || action is BRD.QuickNock or BRD.Ladonsbite or MCH.SpreadShot or MCH.Scattergun or DNC.Windmill;
         if (rangedMitigation == MCH.Tactician && Options.Enabled(rangedAoe ? Feature.MchDismantleOnAoe : Feature.MchDismantleOnSt) && GroupDamageIncoming())

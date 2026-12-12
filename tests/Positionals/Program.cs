@@ -17,7 +17,7 @@ internal static class Program
     private static void Main()
     {
         foreach (var (job, rear, flank) in new (uint, uint[], uint[])[] {
-            (20,[66],[56,36947]), (22,[88,25772,3556],[3554]), (30,[2255],[3563]),
+            (2,[66],[56]), (4,[88],[]), (29,[2255],[]), (20,[66],[56,36947]), (22,[88,25772,3556],[3554]), (30,[2255],[3563]),
             (34,[7481],[7482]), (39,[24383,36971],[24382,36970]), (41,[34612,34613,34622],[34610,34611,34621]) })
         {
             foreach (var (actions, direction) in new[] { (rear,PositionalDirection.Rear), (flank,PositionalDirection.Flank) })
@@ -46,6 +46,7 @@ internal static class Program
         Observe(24382); Check(Wire()?[3] == 3 && Wire()?[0] == 2, "The new target requires a newly resolved prediction.");
         Reset(); Observe(24383); Job = 34;
         Check(Wire() == null, "Job changes invalidate cached hints immediately.");
+        Reset(); Job=2; Observe(66); Job=20; Check(Wire()==null,"Class-to-job changes invalidate hints even within the same rotation family.");
         Reset(); Observe(24383); SelfId = 7;
         Check(Wire() == null, "Character changes invalidate cached hints.");
         Reset(); Observe(24383); Dead = true;
@@ -152,6 +153,7 @@ namespace WrathCombo.Engine
         internal static Decision? Preview(uint input)=>BoundTarget is {} id?new(id):null;
         internal sealed record Decision(ulong Recipient) {internal ulong? EvaluatedEnemy=>null;internal uint PlannedGcd=>Planned;}
     }
+    internal static class Options {internal static uint Job=>Fixture.Job switch {2=>20,4=>22,29=>30,var id=>id};}
     internal static class ActionRoutes {internal static bool Allowed(uint a)=>!Excluded.Contains(a);}
 }
 namespace WrathCombo.Data

@@ -710,7 +710,7 @@ internal unsafe class AutoRotationController
     }
 
     private static bool CanUseResurrection(bool isHealer) => isHealer ||
-        (Player.Job is Job.SMN or Job.RDM && cfg.HealerSettings.AutoRezDPSJobs) ||
+        ((Job)Options.Job is Job.SMN or Job.RDM && cfg.HealerSettings.AutoRezDPSJobs) ||
         OccultCrescent.CanPhantomRaise() || Variant.CanRaise();
 
     private static bool RunOutOfCombatRaise()
@@ -755,7 +755,7 @@ internal unsafe class AutoRotationController
             resSpell = Player.Job switch
             {
                 Job.CNJ or Job.WHM => WHM.Raise,
-                Job.SCH or Job.SMN => SCH.Resurrection,
+                Job.SCH or Job.SMN or Job.ACN => SCH.Resurrection,
                 Job.AST => AST.Ascend,
                 Job.SGE => SGE.Egeiro,
                 Job.RDM => RDM.Verraise,
@@ -771,7 +771,7 @@ internal unsafe class AutoRotationController
         if (RotationBehaviour.Support == true && Player.Job is Job.RDM)
             deadPeople = deadPeople.OrderByDescending(x => x.GetRole() is CombatRole.Healer);
 
-        if (cfg.HealerSettings.AutoRezDPSJobsHealersOnly && (resSpell is RDM.Verraise || (Player.Job is Job.SMN && resSpell is SCH.Resurrection)))
+        if (cfg.HealerSettings.AutoRezDPSJobsHealersOnly && (resSpell is RDM.Verraise || ((Job)Options.Job is Job.SMN && resSpell is SCH.Resurrection)))
         {
             deadPeople = deadPeople.Where(x => x.GetRole() is CombatRole.Healer || x.RealJob?.GetJob() is Job.SMN or Job.RDM);
         }

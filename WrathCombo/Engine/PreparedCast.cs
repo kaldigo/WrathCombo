@@ -21,7 +21,7 @@ internal static class PreparedCast
         return target is { IsDead: false, IsTargetable: true } && ActionRoutes.Allowed(decision.PlannedGcd) &&
             ActionLearned(decision.PlannedGcd) && InActionRange(decision.PlannedGcd, target) &&
             (HasInstant(decision) || Environment.TickCount64 - decision.ObservedAt < 1200) &&
-            ((uint)Player.Job != 27 || SMN.PreparedSpellStillValid(decision));
+            (Options.Job != 27 || SMN.PreparedSpellStillValid(decision));
     }
 
     internal static bool Continue(uint input, Preset preset, out uint action)

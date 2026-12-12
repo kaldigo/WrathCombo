@@ -73,6 +73,7 @@ namespace WrathCombo.Services { static class Service { public static Configurati
 namespace WrathCombo.CustomComboNS.Functions { static class CustomComboFunctions { public static bool Combat; public static bool InCombat()=>Combat; } }
 namespace AccordDiagnostics { static class DiagnosticLog { public static bool Active => false; public static void Event(string kind, Func<object> data, string? sampleKey=null) {} public static void Feature(string name, bool active, uint job, bool pvp) {} } }
 namespace WrathCombo.Engine {
+ static class Options { public static uint Job=>ECommons.GameHelpers.Player.Job; }
  static class AutomationOwnership { public static bool Busy; }
  static class SelectionRuntime { public static object? Commitment; public static int Resets; public static void Reset() { Resets++; Commitment=null; } }
  static class BossForecastProvider { public static void Reset() {} }

@@ -72,7 +72,7 @@ Check(ThreatensGroup(enemy));
 ally.Party=false;ally.State.IsAllianceMember=true;Check(ThreatensGroup(enemy));
 ally.State.IsAllianceMember=false;Check(!ThreatensGroup(enemy));
 ally.Party=true;
-foreach(uint tank in new uint[]{19,21,32,37}){ally.ClassJob.RowId=tank;Check(!ThreatensGroup(enemy));}
+foreach(uint tank in new uint[]{1,3,19,21,32,37}){ally.ClassJob.RowId=tank;Check(!ThreatensGroup(enemy));}
 ally.ClassJob.RowId=24;enemy.Boss=true;Check(!ThreatensGroup(enemy));enemy.Boss=false;
 enemy.IsCasting=true;Check(!ThreatensGroup(enemy));enemy.IsCasting=false;
 enemy.State.InCombat=false;Check(!ThreatensGroup(enemy));enemy.State.InCombat=true;

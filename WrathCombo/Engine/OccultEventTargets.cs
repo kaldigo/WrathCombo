@@ -161,7 +161,7 @@ internal static class OccultEventTargets
     internal static SelectionDecision? HealPatient(uint input)
     {
         if (SelectionRuntime.Commitment != null || !CanHelpEncounter()) return null;
-        uint spell = Player.Job switch
+        uint spell = (Job)Options.Job switch
         {
             Job.WHM => ActionLearned(WHM.Cure2) ? WHM.Cure2 : WHM.Cure,
             Job.SCH => SCH.Physick,

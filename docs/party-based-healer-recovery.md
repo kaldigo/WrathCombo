@@ -5,6 +5,10 @@ area healing from nearby party needs for White Mage, Scholar, Astrologian and Sa
 The damage control's ST/AoE identity no longer dictates the healing choice. Dedicated
 manual healing controls retain their selected intent.
 
+Conjurer uses the White Mage path with its actually learned actions; see
+[base-class inheritance](base-class-inheritance.md). There is no separate
+manual-only Conjurer recovery selector.
+
 The party snapshot counts eligible, living allies within the job's group-heal
 radius, including hitboxes and pending healing. It excludes out-of-party NPCs,
 unhealable actors and unreachable party members, while retaining actual Duty Support

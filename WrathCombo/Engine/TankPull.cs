@@ -17,8 +17,8 @@ internal static class TankPull
     internal const uint Button = 1_000_019;
     private static long manualUntil, gatheringUntil, nextDiagnostic;
     private static ulong approaching;
-    internal static bool IsTank => (uint)Player.Job is 19 or 21 or 32 or 37;
-    private static (uint Area, uint Ranged, uint Basic) Actions => (uint)Player.Job switch
+    internal static bool IsTank => Options.Job is 19 or 21 or 32 or 37;
+    private static (uint Area, uint Ranged, uint Basic) Actions => Options.Job switch
     {
         19 => (PLD.TotalEclipse, PLD.ShieldLob, PLD.FastBlade),
         21 => (WAR.Overpower, WAR.Tomahawk, WAR.HeavySwing),
@@ -66,7 +66,7 @@ internal static class TankPull
 
     private static unsafe bool Protected(IBattleChara enemy) => enemy.IsBoss() ||
         enemy.TargetObject is IBattleChara { IsDead: false } owner && owner.GameObjectId != Player.Object!.GameObjectId &&
-        (uint)owner.ClassJob.RowId is 19 or 21 or 32 or 37;
+        (uint)owner.ClassJob.RowId is 1 or 3 or 19 or 21 or 32 or 37;
     private static unsafe bool ThreatensGroup(IBattleChara enemy)
     {
         if (!enemy.Struct()->InCombat || enemy.IsCasting || Protected(enemy)) return false;

@@ -31,7 +31,7 @@ internal static partial class HealerSelection
     }
     private static bool IsDamageProvider(Preset preset) => preset.Attributes().AutoAction is { IsHeal: false };
     private static RoleActions.IHealer Role => Healer.Role;
-    private static uint Job => (uint)Player.Job;
+    private static uint Job => Options.Job;
     private static ulong Self => Player.Object!.GameObjectId;
     private static uint RaiseSpell => Job switch { 24 => WHM.Raise, 28 => SCH.Resurrection, 33 => AST.Ascend, _ => SGE.Egeiro };
     private static uint BasicHeal => Job switch { 24 => ActionLearned(WHM.Cure2) ? WHM.Cure2 : WHM.Cure, 28 => SCH.Physick, _ => ActionLearned(AST.Benefic2) ? AST.Benefic2 : AST.Benefic };
@@ -60,7 +60,6 @@ internal static partial class HealerSelection
     internal static bool TrySelect(uint input, Preset preset, out uint action)
     {
         action = input;
-        if (Job == 6) return TryConjurerDamageSupport(input, preset, out action);
         if (!ExperimentalSelection.ActiveHealer) return false;
         using var timing = AccordDiagnostics.PerformanceTimings.Measure(AccordDiagnostics.TimedPath.HealerSelection);
         if (preset == Preset.ALL_Healer_Raise && input == RaiseSpell)

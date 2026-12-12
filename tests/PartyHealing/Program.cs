@@ -9,7 +9,7 @@ internal static class Program
     private static void Check(bool value, string message) { checks++; if (!value) throw new Exception(message); }
     private static void Main()
     {
-        foreach(uint job in new uint[]{24,28,33,40})
+        foreach(uint job in new uint[]{6,24,28,33,40})
         {
             Reset(job);
             // Synthetic reproduction of a raid-wide seven-player injury.
@@ -156,10 +156,11 @@ namespace WrathCombo.Engine
  internal static uint Publish(uint i,Decision d){LastRecipient=d.Recipient;return d.Action;}
  internal record TargetDecision(ulong? Recipient);
 }
+    internal static class Options{internal static uint Job=>Fixture.Job==6?24:Fixture.Job;}
     internal static class RotationBehaviour{internal static bool? Support=>Fixture.Support;internal static bool? Protection=>Fixture.Protection;}
     internal static class ExperimentalSelection{internal static bool GroundTargets=>Ground;}
     internal static class ActionRoutes{internal static bool Allowed(uint a)=>Fixture.Allowed;}
-    internal static partial class HealerSelection{private static uint Job=>Fixture.Job;internal static bool SupportAsylumForTest=>SupportAsylumAllowed;}
+    internal static partial class HealerSelection{private static uint Job=>Options.Job;internal static bool SupportAsylumForTest=>SupportAsylumAllowed;}
 }
 namespace WrathCombo.Engine.Selection {internal record Decision(uint Action,uint PlannedGcd,ulong Recipient,uint Preparation,string Reason,long ObservedAt,long Generation);}
 namespace AccordDiagnostics{internal static class DiagnosticLog{internal static void Event(string k,Func<object> d){}}}

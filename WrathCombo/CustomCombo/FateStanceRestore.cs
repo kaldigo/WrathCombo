@@ -30,7 +30,7 @@ internal sealed class FateStanceRestore
     internal unsafe void Tick()
     {
         var player = Player.Object;
-        var (action, release) = Player.Job switch
+        var (action, release) = (Job)Options.Job switch
         {
             Job.PLD => (PLD.IronWill, 32065u),
             Job.WAR => (WAR.Defiance, WAR.ReleaseDefiance),

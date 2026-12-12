@@ -44,8 +44,7 @@ internal static class UpcomingPositionalHintService
 
     internal static void ObserveSelection(uint input, Preset preset, uint result)
     {
-        if (!Player.Available || Player.Job is not (ECommons.ExcelServices.Job.MNK or ECommons.ExcelServices.Job.DRG or
-            ECommons.ExcelServices.Job.NIN or ECommons.ExcelServices.Job.SAM or ECommons.ExcelServices.Job.RPR or ECommons.ExcelServices.Job.VPR)) return;
+        if (!Player.Available || Options.Job is not (20 or 22 or 30 or 34 or 39 or 41)) return;
         var type = CustomActionHelper.GetTypeByAttribute(PresetStorage.AllPresets[preset].AutoAction);
         if (type is not (CustomActionType.SingleTargetDPS or CustomActionType.AoEDPS)) return;
         bool area = type == CustomActionType.AoEDPS;
@@ -64,7 +63,7 @@ internal static class UpcomingPositionalHintService
         if (result < All.SingleTargetDPS && Data.ActionWatching.ActionSheet.TryGetValue(result, out var row))
             selectedGcd = row.ActionCategory.RowId is 2 or 3 ? result : decision?.PlannedGcd ?? SelectionRuntime.PlannedGcd;
         if (!ActionRoutes.Allowed(selectedGcd)) selectedGcd = 0;
-        var direction = PositionalSelection.Direction(selectedJob, selectedGcd);
+        var direction = PositionalSelection.Direction(Options.Job, selectedGcd);
         if (direction == PositionalDirection.None) { ClearHint(); return; }
         Report(direction, selectedGcd, 1);
     }
@@ -85,7 +84,7 @@ internal static class UpcomingPositionalHintService
     // selection, change its recipient, or introduce an unsupported lookahead.
     internal static void Report(PositionalDirection direction, uint actionId, int gcdsUntil)
     {
-        if (gcdsUntil != 1 || actionId != selectedGcd || direction != PositionalSelection.Direction(selectedJob, selectedGcd)) return;
+        if (gcdsUntil != 1 || actionId != selectedGcd || direction != PositionalSelection.Direction(Options.Job, selectedGcd)) return;
         if (!TryGetTarget(out var target)) { ClearHint(); return; }
         var angle = (byte)CustomComboFunctions.AngleToTarget(target!);
         var next = new PositionalHintSnapshot
