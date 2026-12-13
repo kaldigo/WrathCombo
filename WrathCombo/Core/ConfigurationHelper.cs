@@ -174,7 +174,9 @@ public partial class Configuration
                 if (!PresetStorage.AllPresets.ContainsKey(preset))
                     continue;
 
-                if (!PresetStorage.IsEnabled(preset))
+                // Configuration migration must inspect saved state, not live
+                // job/activity overrides. Plugin construction may run off-thread.
+                if (!EnabledActions.Contains(preset))
                     continue;
 
                 if (!needToResetMessagePrinted)

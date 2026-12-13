@@ -422,7 +422,7 @@ public sealed partial class WrathCombo : IDalamudPlugin
 
     private void PrintLoginMessage()
     {
-        Task.Delay(TimeSpan.FromSeconds(5)).ContinueWith(_ => ResetFeatures());
+        Svc.Framework.RunOnTick(ResetFeatures, TimeSpan.FromSeconds(5));
 
         if (!Service.Configuration.HideMessageOfTheDay)
             Task.Delay(TimeSpan.FromSeconds(3)).ContinueWith(_ => PrintMotD());
