@@ -166,6 +166,15 @@ namespace WrathCombo.CustomComboNS.Functions {static class CustomComboFunctions 
     public static Cooldown GetCooldown(uint a)=>new(){CooldownElapsed=Fixture.Elapsed.GetValueOrDefault(a)};
 }class Cooldown {public float CooldownElapsed;} }
 namespace WrathCombo.Engine {
+    // The shared tank suite isolates job-specific forecasting; the separate GNB
+    // replay executes the production Gunbreaker policy and recipient routing.
+    static class GunbreakerSurvival {
+        public static bool Emergency=>false;
+        public static bool ShortNeeded(WrathCombo.Engine.Selection.TankPressure p)=>WrathCombo.Engine.Selection.TankDefensePlan.Short(p);
+        public static bool TrySelect(WrathCombo.Engine.Selection.TankPressure p,bool protection,bool recovery,bool shorts,out uint action,out ulong recipient,out string reason){action=0;recipient=1;reason="";return false;}
+        public static bool ExecutePotion(WrathCombo.Engine.Selection.SelectionDecision d)=>false;
+        public static bool WaitingForRecovery(WrathCombo.Engine.Selection.SelectionDecision d)=>false;
+    }
     static class RotationBehaviour {public static bool Managed=>Fixture.Managed;public static bool? Protection=>Fixture.Protection;public static bool? Support=>Fixture.Support;public static Prefs Preferences=>Fixture.Preferences;}
     static class Options {public static uint Job=>Fixture.Job;}
     static class EncounterDamage {public static bool EmergencyAbilityWindow=>Fixture.Health<=25 || Fixture.Buster&&Fixture.Impact<=1.5f;public static (ulong Recipient,float? Seconds)Tankbuster(ulong id)=>(Fixture.Buster?id:Fixture.GlobalBuster?99ul:0ul,Fixture.Impact);}
@@ -179,7 +188,7 @@ namespace WrathCombo.Engine.Selection {record SelectionDecision(uint Action,uint
 namespace AccordDiagnostics {static class DiagnosticLog {public static void Event(string kind,Func<object> data) {}} }
 namespace WrathCombo.Combos {enum Preset {PLD_Mitigation_NonBoss_ArmsLength,WAR_Mitigation_NonBoss_ArmsLength,DRK_Mitigation_NonBoss_ArmsLength,GNB_Mit_Advanced_NonBoss_ArmsLength}}
 namespace WrathCombo.Combos.PvE {
-    static class All {public const uint SingleTargetDPS=1000000,AoEDPS=1000001;}
+    static class All {public const uint SingleTargetDPS=1000000,AoEDPS=1000001,Items=2000000;}
     static class RoleActions {public static class Physical {public const uint ArmsLength=7548;public static class Buffs {public const ushort ArmsLength=1209;}}public static class Tank {public const uint Rampart=7531,Reprisal=7535;public static class Debuffs {public const ushort Reprisal=1193;}}}
     static class PLD {public const uint Sheltron=3542,Sentinel=17,Bulwark=22,DivineVeil=3540;public static class Buffs {public const ushort HallowedGround=82,Bulwark=77,Sheltron=1856,HolySheltron=2674,Sentinel=74,Guardian=3829;}}
     static class WAR {public const uint RawIntuition=3551,Vengeance=44,Equilibrium=3552,ThrillOfBattle=40,ShakeItOff=7388;public static class Buffs {public const ushort Holmgang=409,ThrillOfBattle=87,RawIntuition=735,BloodwhettingDefenseLong=2678,Vengeance=89,Damnation=3832,ShakeItOff=1457;}}

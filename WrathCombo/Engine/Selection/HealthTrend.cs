@@ -25,11 +25,13 @@ internal sealed class HealthTrend
         while (losses.TryPeek(out var loss) && now - loss.At > 3000) losses.Dequeue();
     }
     internal float Project(float percent, float seconds, long now)
+        => Math.Max(0, percent - ExpectedLoss(seconds, now));
+    internal float ExpectedLoss(float seconds, long now)
     {
-        if (!float.IsFinite(seconds) || seconds <= 0 || now - lastAt is < 0 or > 1500) return percent;
+        if (!float.IsFinite(seconds) || seconds <= 0 || now - lastAt is < 0 or > 1500) return 0;
         float loss = 0;
         foreach (var entry in losses)
             if (now - entry.At is >= 0 and <= 3000) loss += entry.Loss;
-        return Math.Max(0, percent - loss / 3 * seconds);
+        return loss / 3 * seconds;
     }
 }

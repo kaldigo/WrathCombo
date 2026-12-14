@@ -241,6 +241,7 @@ public static class ActionWatching
             var actionType = (ActionType)header->ActionType;
             var currentTick = Environment.TickCount64;
             var playerObjectId = LocalPlayer.GameObjectId;
+            Engine.GunbreakerSurvival.ObserveAction(casterEntityId, actionId);
             var partyMembers = GetPartyMembers().ToDictionary(x => x.GameObjectId);
 #if DEBUG
             var debugObjectTable = Svc.Objects;
@@ -259,6 +260,8 @@ public static class ActionWatching
             AccordDiagnostics.DiagnosticLog.Event("Server.Effect", () => new { Actor = casterEntityId, Action = actionId, Type = actionType.ToString(), Sequence = header->GlobalSequence, SourceSequence = header->SourceSequence,
                 Targets = targets.Select(t => new { Id = t.id, Effects = t.effects.Select(e => new { e.Type, e.Value, e.Param0, e.Param1, e.Param2 }).ToArray() }).ToArray() });
             // Process Targets
+            int survivalHitPlayers = Engine.GunbreakerSurvival.Active
+                ? targets.Count(t => (t.id == playerObjectId || partyMembers.ContainsKey(t.id)) && t.effects.Any(e => e.Type == ActionEffectType.Damage && !e.AtSource)) : 0;
             foreach (var target in targets)
             {
                 // Cache Data
@@ -295,6 +298,8 @@ public static class ActionWatching
                     // Event: Heal or Damage
                     if (effType is ActionEffectType.Heal or ActionEffectType.Damage)
                     {
+                        if (Engine.GunbreakerSurvival.Active)
+                            Engine.GunbreakerSurvival.Observe(casterEntityId, actionId, effObjectId, eff.DamageHealValue, effType == ActionEffectType.Heal, survivalHitPlayers);
                         if (partyMembers.TryGetValue(targetId, out var member))
                         {
                             member.CurrentHP = (uint)(effType == ActionEffectType.Damage
