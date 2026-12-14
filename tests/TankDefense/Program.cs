@@ -169,6 +169,7 @@ namespace WrathCombo.Engine {
     // The shared tank suite isolates job-specific forecasting; the separate GNB
     // replay executes the production Gunbreaker policy and recipient routing.
     static class GunbreakerSurvival {
+        public static float SelfHealth=>Fixture.Health;
         public static bool Emergency=>false;
         public static bool ShortNeeded(WrathCombo.Engine.Selection.TankPressure p)=>WrathCombo.Engine.Selection.TankDefensePlan.Short(p);
         public static bool TrySelect(WrathCombo.Engine.Selection.TankPressure p,bool protection,bool recovery,bool shorts,out uint action,out ulong recipient,out string reason){action=0;recipient=1;reason="";return false;}

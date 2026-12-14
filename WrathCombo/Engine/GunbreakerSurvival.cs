@@ -14,6 +14,7 @@ using WrathCombo.Combos.PvE.ALL;
 using WrathCombo.Engine.Selection;
 using WrathCombo.Extensions;
 using static WrathCombo.CustomComboNS.Functions.CustomComboFunctions;
+using BattleNpcSubKindCS = FFXIVClientStructs.FFXIV.Client.Game.Object.BattleNpcSubKind;
 
 namespace WrathCombo.Engine;
 
@@ -26,7 +27,9 @@ internal static unsafe class GunbreakerSurvival
     private static readonly Dictionary<(ulong Caster, uint Action), (ulong Center, float Radius, int Count, long At)> stacks = new();
     private static readonly Dictionary<ulong, HealthTrend> trends = new();
     private static readonly Dictionary<uint, float> heals = new();
-    private static (ulong Player, uint Territory, uint MaxHp, bool Combat) context;
+    private static readonly ConfirmedHealth confirmedHealth = new();
+    private static readonly CastDamageAttribution attribution = new();
+    private static (ulong Player, uint Territory, uint MaxHp, bool Combat, int Level) context;
     private static DateTime frame;
     private static IBattleChara[] party = [], enemies = [];
     private static readonly Dictionary<ulong, SurvivalRisk> risks = new();
@@ -41,6 +44,7 @@ internal static unsafe class GunbreakerSurvival
     {
         if (Options.Job != 37 || !Player.Available) return;
         Context();
+        if (Active) Capture();
         // Prepare the small, cached item list before an emergency needs it.
         potions ??= Items.AllPots.Where(i => i.ItemSearchCategory.RowId == 43 && i.FilterGroup == 8 && i.ItemAction.IsValid).ToArray();
     }
@@ -52,30 +56,75 @@ internal static unsafe class GunbreakerSurvival
 
     private static void Context()
     {
-        var key = (Player.Object?.GameObjectId ?? 0, Svc.ClientState.TerritoryType, Player.Object?.MaxHp ?? 0, InCombat());
+        var key = (Player.Object?.GameObjectId ?? 0, Svc.ClientState.TerritoryType, Player.Object?.MaxHp ?? 0, InCombat(), (int)Player.Level);
         if (key == context) return;
         if (key.Item1 != context.Player || key.Item2 != context.Territory || key.Item4 != context.Combat) bolideUsed = false;
-        context = key; frame = default; hits.Clear(); stacks.Clear(); trends.Clear(); heals.Clear(); risks.Clear(); nextPotions = 0;
+        if (key.Item1 != context.Player || key.Item2 != context.Territory || key.Item4 != context.Combat || key.Item5 != context.Level)
+        { hits.Clear(); stacks.Clear(); attribution.Reset(); }
+        // Great Nebula changes maximum HP, not the identity of the encounter.
+        // Rebase HP observations but retain the already validated cast mappings.
+        context = key; frame = default; trends.Clear(); heals.Clear(); risks.Clear(); nextPotions = 0;
+        confirmedHealth.Reset();
     }
-    internal static void Observe(uint caster, uint action, ulong target, float amount, bool healing, int hitPlayers)
+    internal static void Observe(uint caster, uint action, ulong target, float amount, bool healing, int hitPlayers, uint sequence, int effect)
     {
         if (!Active || amount <= 0) return;
         Context();
+        if (Svc.Objects.SearchById(target) is not IBattleChara victim || victim.MaxHp == 0 ||
+            !(target == Player.Object!.GameObjectId || victim.IsInParty())) return;
+        long now = Environment.TickCount64;
+        if (!confirmedHealth.Observe(sequence, effect, target, healing ? (long)amount : -(long)amount,
+                victim.CurrentHp, victim.MaxHp, now)) return;
+        frame = default; risks.Clear();
+        if (!trends.TryGetValue(target, out var trend)) trends[target] = trend = new();
+        uint effective = confirmedHealth.Read(target, victim.CurrentHp, victim.MaxHp, now);
+        trend.Observe(100f * effective / victim.MaxHp, now, force: true);
+        AccordDiagnostics.DiagnosticLog.Event("Tank.Gunbreaker.HealthEffect", () => new { Sequence = sequence, Effect = effect,
+            Recipient = target, Native = victim.CurrentHp, Effective = effective, Delta = healing ? amount : -amount });
         if (healing)
         {
             if (caster == Player.Object!.EntityId && target == Player.Object.GameObjectId)
                 heals[action] = amount / Player.Object.MaxHp * 100;
             return;
         }
-        if (Svc.Objects.SearchById(caster) is not IBattleChara enemy || !enemy.IsHostile() ||
-            Svc.Objects.SearchById(target) is not IBattleChara victim || victim.MaxHp == 0 ||
-            !(target == Player.Object!.GameObjectId || victim.IsInParty())) return;
+        if (Svc.Objects.SearchById(caster) is not IBattleChara enemy) return;
+        bool helper = enemy is IBattleNpc npc && !enemy.IsTargetable &&
+            npc.Struct()->BattleNpcSubKind is BattleNpcSubKindCS.Combatant or BattleNpcSubKindCS.BNpcPart;
+        // Helpers need not have a hostile nameplate. NPC kind plus repeated,
+        // unique cast correlation validates them; player pets never enter here.
+        if (!helper && !enemy.IsHostile()) return;
         if (hits.Count >= 128) hits.Remove(hits.MinBy(h => h.Value.At).Key);
         // Normalize known reduction at observation and apply current reduction
         // at prediction, so an expired Rampart does not understate a repeat hit.
         int shared = stacks.TryGetValue((caster, action), out var stack) && Environment.TickCount64 - stack.At < 10000 ? Math.Max(1, hitPlayers) : 0;
         hits[(caster, action, target)] = (amount / Reduction(victim), Environment.TickCount64, shared);
+        var linked = attribution.Observe(caster, enemy.DataId, helper, enemy.Position, action,
+            target, amount / Reduction(victim), shared, now);
+        AccordDiagnostics.DiagnosticLog.Event("Tank.Gunbreaker.Attribution", () => new { Warning = linked, EffectCaster = caster,
+            EffectType = enemy.DataId, EffectAction = action, Recipient = target, Helper = helper,
+            attribution.LastReason, attribution.CandidateCount,
+            Learned = linked is { } warning ? attribution.Predict(warning.Caster, warning.Action, target, now) : [] });
     }
+    internal static void AcknowledgeHealth(uint sequence, ulong target, uint health)
+    {
+        if (!Active || Svc.Objects.SearchById(target) is not IBattleChara victim || victim.MaxHp == 0) return;
+        Context();
+        confirmedHealth.Acknowledge(sequence, target, health, victim.CurrentHp, victim.MaxHp, Environment.TickCount64);
+        frame = default; risks.Clear();
+    }
+    internal static void ScriptedHealth(uint sequence, int effect, ulong target, uint health)
+    {
+        if (!Active || Svc.Objects.SearchById(target) is not IBattleChara victim || victim.MaxHp == 0 ||
+            !(target == Player.Object!.GameObjectId || victim.IsInParty())) return;
+        Context(); long now = Environment.TickCount64;
+        if (!confirmedHealth.Set(sequence, effect, target, health, victim.CurrentHp, victim.MaxHp, now)) return;
+        if (!trends.TryGetValue(target, out var trend)) trends[target] = trend = new();
+        trend.Reset(); trend.Observe(100f * Math.Min(health, victim.MaxHp) / victim.MaxHp, now, force: true);
+        frame = default; risks.Clear();
+        AccordDiagnostics.DiagnosticLog.Event("Tank.Gunbreaker.ScriptedHealth", () => new { Sequence = sequence, Recipient = target,
+            Native = victim.CurrentHp, Effective = health, Reason = "Set-HP effect is not ongoing damage" });
+    }
+    internal static float SelfHealth { get { Context(); return EffectiveHealth(Player.Object!) * 100f / Player.Object!.MaxHp; } }
     private static void Capture()
     {
         Context();
@@ -86,6 +135,8 @@ internal static unsafe class GunbreakerSurvival
             .DistinctBy(p => p.GameObjectId).Take(8).ToArray();
         enemies = Svc.Objects.OfType<IBattleChara>().Where(p => p.IsHostile() && !p.IsDead && p.IsTargetable).ToArray();
         long now = Environment.TickCount64;
+        attribution.Frame(enemies.Where(e => e.IsCasting).Select(e => new CastWarning(e.GameObjectId, e.CastActionId, e.CastTargetObjectId,
+            now - (long)(e.CurrentCastTime * 1000), now + (long)(Math.Max(0, e.TotalCastTime - e.CurrentCastTime) * 1000), e.Position)).ToArray(), now);
         if (enemies.Any(e => e.IsCasting) && CheckForSharedDamageEffect(out _, out var marked, 30) && marked is IBattleChara center)
             foreach (var enemy in enemies.Where(e => e.IsCasting && e.CastTargetObjectId == center.GameObjectId))
             {
@@ -98,11 +149,12 @@ internal static unsafe class GunbreakerSurvival
         foreach (var member in party)
         {
             if (!trends.TryGetValue(member.GameObjectId, out var trend)) trends[member.GameObjectId] = trend = new();
-            trend.Observe(100f * member.CurrentHp / member.MaxHp, now);
+            trend.Observe(100f * EffectiveHealth(member) / member.MaxHp, now);
         }
         foreach (var id in trends.Keys.Where(id => !party.Any(p => p.GameObjectId == id)).ToArray()) trends.Remove(id);
         foreach (var key in hits.Where(h => now - h.Value.At > 120000).Select(h => h.Key).ToArray()) hits.Remove(key);
     }
+    private static uint EffectiveHealth(IBattleChara member) => confirmedHealth.Read(member.GameObjectId, member.CurrentHp, member.MaxHp, Environment.TickCount64);
     private static float Reduction(IBattleChara member)
     {
         float factor = 1;
@@ -117,7 +169,7 @@ internal static unsafe class GunbreakerSurvival
     private static SurvivalRisk Risk(IBattleChara member)
     {
         if (risks.TryGetValue(member.GameObjectId, out var cached)) return cached;
-        float health = 100f * member.CurrentHp / member.MaxHp;
+        float health = 100f * EffectiveHealth(member) / member.MaxHp;
         float seconds = 3.5f;
         var incoming = new List<(float Due, float Loss)>();
         foreach (var enemy in enemies)
@@ -131,11 +183,20 @@ internal static unsafe class GunbreakerSurvival
                 enemy.CastTargetObjectId == stack.Center &&
                 party.FirstOrDefault(p => p.GameObjectId == stack.Center) is { } center &&
                 (member.GameObjectId == stack.Center || stack.Radius > 0 && System.Numerics.Vector3.Distance(member.Position, center.Position) <= stack.Radius);
-            if (!targeted && !raidwide && !stackHit) continue;
+            var learned = attribution.Predict(enemy.GameObjectId, enemy.CastActionId, member.GameObjectId, Environment.TickCount64);
+            bool otherPartyTarget = party.Any(p => p.GameObjectId == enemy.CastTargetObjectId && p.GameObjectId != member.GameObjectId);
+            if (otherPartyTarget && !raidwide && !stackHit) learned = [];
+            if (!targeted && !raidwide && !stackHit && learned.Count == 0) continue;
             if (hits.TryGetValue((enemy.GameObjectId, enemy.CastActionId, member.GameObjectId), out var sample))
             {
                 float sharing = stackHit && stack.Radius > 0 && sample.SharedBy > 0 ? (float)sample.SharedBy / stack.Count : 1;
                 incoming.Add((due, sample.Damage * sharing * Reduction(member) / member.MaxHp * 100));
+            }
+            foreach (var linked in learned)
+            {
+                if (linked.EffectAction == enemy.CastActionId && hits.ContainsKey((enemy.GameObjectId, enemy.CastActionId, member.GameObjectId))) continue;
+                float sharing = stackHit && stack.Radius > 0 && linked.SharedBy > 0 ? (float)linked.SharedBy / stack.Count : 1;
+                incoming.Add((due, linked.Damage * sharing * Reduction(member) / member.MaxHp * 100));
             }
         }
         // An incoming forecast without an amount is only a timing signal. Use

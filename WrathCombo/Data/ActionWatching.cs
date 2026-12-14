@@ -136,6 +136,7 @@ public static class ActionWatching
                 Svc.Log.Verbose($"[OpCode] Effect Resolved on {tar?.Name} with GS {globalSequence}.");
                 PendingHPChanges.RemoveAll(x => x.globalSequence == globalSequence);
                 Engine.SelectionRuntime.PendingHealth.Acknowledge(globalSequence, targetId);
+                Engine.GunbreakerSurvival.AcknowledgeHealth(globalSequence, targetId, newHealth);
                 SimpleTargetState.UpdateNaturalRegenTick(targetId, newHealth);
             }
 
@@ -258,10 +259,11 @@ public static class ActionWatching
             }
 
             AccordDiagnostics.DiagnosticLog.Event("Server.Effect", () => new { Actor = casterEntityId, Action = actionId, Type = actionType.ToString(), Sequence = header->GlobalSequence, SourceSequence = header->SourceSequence,
-                Targets = targets.Select(t => new { Id = t.id, Effects = t.effects.Select(e => new { e.Type, e.Value, e.Param0, e.Param1, e.Param2 }).ToArray() }).ToArray() });
+                Targets = targets.Select(t => new { Id = t.id, Effects = t.effects.Select(e => new { e.Type, e.Value, e.Param0, e.Param1, e.Param2,
+                    e.Param3, e.Param4, e.DamageHealValue, e.AtSource }).ToArray() }).ToArray() });
             // Process Targets
             int survivalHitPlayers = Engine.GunbreakerSurvival.Active
-                ? targets.Count(t => (t.id == playerObjectId || partyMembers.ContainsKey(t.id)) && t.effects.Any(e => e.Type == ActionEffectType.Damage && !e.AtSource)) : 0;
+                ? targets.Count(t => (t.id == playerObjectId || partyMembers.ContainsKey(t.id)) && t.effects.Any(e => (byte)e.Type is 3 or 5 or 6 && !e.AtSource)) : 0;
             foreach (var target in targets)
             {
                 // Cache Data
@@ -295,11 +297,19 @@ public static class ActionWatching
                     );
 #endif
 
+                    // The dependency's labels above 72 predate the current protocol.
+                    // Native type 74 is SetHP (also used by scripted HP-to-one mechanics).
+                    if (Engine.GunbreakerSurvival.Active)
+                    {
+                        if ((byte)effType == 74)
+                            Engine.GunbreakerSurvival.ScriptedHealth(header->GlobalSequence, observedEffect, effObjectId, eff.Value);
+                        else if ((byte)effType is 3 or 4 or 5 or 6)
+                            Engine.GunbreakerSurvival.Observe(casterEntityId, actionId, effObjectId, eff.DamageHealValue,
+                                effType == ActionEffectType.Heal, survivalHitPlayers, header->GlobalSequence, observedEffect);
+                    }
                     // Event: Heal or Damage
                     if (effType is ActionEffectType.Heal or ActionEffectType.Damage)
                     {
-                        if (Engine.GunbreakerSurvival.Active)
-                            Engine.GunbreakerSurvival.Observe(casterEntityId, actionId, effObjectId, eff.DamageHealValue, effType == ActionEffectType.Heal, survivalHitPlayers);
                         if (partyMembers.TryGetValue(targetId, out var member))
                         {
                             member.CurrentHP = (uint)(effType == ActionEffectType.Damage

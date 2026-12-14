@@ -85,7 +85,7 @@ internal static class TankDefense
         bool attributed = buster.Recipient == player;
         float? impact = attributed ? buster.Seconds : null;
         if (castImpact is { } observed && (impact is null || observed < impact)) impact = observed;
-        pressure = new(attackers, close, PlayerHealthPercentageHp(), attributed || castImpact != null, impact);
+        pressure = new(attackers, close, Options.Job == 37 ? GunbreakerSurvival.SelfHealth : PlayerHealthPercentageHp(), attributed || castImpact != null, impact);
         if (Environment.TickCount64 >= diagnosticAt)
         {
             diagnosticAt = Environment.TickCount64 + 1000;

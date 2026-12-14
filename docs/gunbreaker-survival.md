@@ -70,3 +70,40 @@ recipient retention, permissions, insufficient/late alternatives, multiple-actio
 saves, unknown casts, observed damage, mitigation, sustained pressure, and stack
 sharing. The shared tank suite continues to validate other tank behavior. Native
 acceptance remains separate and is the reason this release is testing only.
+
+## Confirmed HP and cast attribution follow-up
+
+The survival snapshot now uses a bounded confirmed-effect HP journal. Damage
+(including blocked/parried hits) and healing update it immediately, identified by
+server sequence, recipient and effect index. Native HP catch-up reconciles matching
+effect prefixes, and available EffectResult acknowledgements confirm recipient HP.
+Already-applied effects and duplicate packets are not added twice. Unknown native
+changes and expired evidence fall back to native HP rather than inventing another
+loss. This journal is independent of the optional opcode table.
+
+Native SetHP effects are separate from damage. A scripted HP-to-one effect updates
+effective HP and resets the observed-loss trend. It does not imply another 99.99%
+hit is coming, so that drop alone cannot justify Superbolide. Independently predicted
+real follow-up damage remains eligible, and self-recovery can see the low HP without
+waiting for its delayed presentation.
+
+Visible cast warnings are observed even outside a usable action window. A
+different-ID result or nearby untargetable combat/helper NPC may be associated
+only with one unambiguous recently completed warning. Auto-attacks, interrupted
+casts, distant/unknown helpers and competing warnings are rejected. Prediction
+requires that component to appear in the two latest independent completions of
+that warning. Alternating outcomes are not summed into an imaginary guaranteed
+attack. Associations are bound to the warning actor, action and observed recipient;
+they expire and reset on encounter/level changes. Great Nebula's temporary max-HP
+change rebases HP evidence without discarding validated cast associations.
+
+Once learned, a warning can predict the recipient's damage before HP falls,
+including a boss cast whose damage comes from a different helper/action ID. It
+does not provide foreknowledge of a mechanic that has never been observed, and
+ambiguous mappings intentionally remain unavailable. The reserve still requires
+a lethal estimate, not merely a visible cast.
+
+`Tank.Gunbreaker.HealthEffect`, `.ScriptedHealth` and `.Attribution` record effective
+versus native HP, the server effect identity, association candidates, rejection or
+confirmation reason, and usable learned components. Full damage values/flags and
+cast targets are included in detailed captures so attribution can be reviewed.

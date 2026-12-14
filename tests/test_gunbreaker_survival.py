@@ -12,10 +12,12 @@ class GunbreakerSurvivalTests(unittest.TestCase):
         source = (root/'WrathCombo/Engine/GunbreakerSurvival.cs').read_text(encoding='utf-8-sig')
         methods = '\n'.join(method(source, signature) for signature in [
             '    internal static bool TrySelect(', '    private static SurvivalRisk Risk(',
-            '    private static float Reduction('])
+            '    private static float Reduction(', '    internal static void ScriptedHealth('])
+        methods += source[source.index('    private static uint EffectiveHealth('):source.index('    private static float Reduction(')]
         methods += source[source.index('    private static bool Ready('):source.index('    private static SurvivalOption Potion(')]
         plan = (root/'WrathCombo/Engine/Selection/GunbreakerSurvivalPlan.cs').read_text().split('namespace WrathCombo.Engine.Selection;')[1]
         trend = (root/'WrathCombo/Engine/Selection/HealthTrend.cs').read_text().split('namespace WrathCombo.Engine.Selection;')[1]
+        models = '\n'.join((root/('WrathCombo/Engine/Selection/'+name+'.cs')).read_text().split('namespace WrathCombo.Engine.Selection;')[1] for name in ['ConfirmedHealth','CastDamageAttribution'])
         harness = r'''
 using System;
 using System.Linq;
@@ -27,7 +29,8 @@ using IBattleChara = Actor;
 record struct TankPressure(int Attackers,int CloseAttackers,float Health,bool IncomingBuster,float? Impact);
 PLAN
 TREND
-class Actor {public ulong GameObjectId;public uint CurrentHp=100,MaxHp=100;public bool IsCasting,IsCastInterruptible;public float TotalCastTime,CurrentCastTime;public ulong CastTargetObjectId,TargetObjectId;public uint CastActionId;public Vector3 Position;public float HitboxRadius;public HashSet<ushort> Status=[];public bool HasStatus(ushort s)=>Status.Contains(s);public bool CanApplyStatus(ushort s)=>true;public uint RawShieldValue()=>0;}
+MODELS
+class Actor {public ulong GameObjectId;public uint CurrentHp=100,MaxHp=100;public bool IsCasting,IsCastInterruptible;public float TotalCastTime,CurrentCastTime;public ulong CastTargetObjectId,TargetObjectId;public uint CastActionId;public Vector3 Position;public float HitboxRadius;public HashSet<ushort> Status=[];public bool HasStatus(ushort s)=>Status.Contains(s);public bool CanApplyStatus(ushort s)=>true;public bool IsInParty()=>true;public uint RawShieldValue()=>0;}
 static class Player {public static Actor Object=>Self;}
 static class Variant {public static uint Cure=>CureAction;}
 static class GNB {public const uint HeartOfStone=16161,HeartOfCorundum=25758,Superbolide=16152,Nebula=16148,Camouflage=16140,Aurora=16151,HeartOfLight=16160,KeenEdge=16137,BrutalShell=16139;public static class Buffs {public const ushort HeartOfStone=1840,HeartOfCorundum=2683,Nebula=1834,GreatNebula=3838,Camouflage=1832,Aurora=1835,ClarityOfCorundum=2684,HeartOfLight=1839;}}
@@ -47,6 +50,11 @@ static class NativeExecution {public static State Capture()=>new();public static
 class State {public float GcdTotal=>2.5f;public float AnimationLock=>Fixture.Lock;public float CastRemaining=>0;public float GcdRemaining=>Gcd;}
 static class Functions {public static uint ComboAction=>Combo;public static float ComboTimer=>ComboTime;public static Actor? CurrentTarget=>EnemyTarget;public static bool IsEnabled(Combos.Preset p)=>CureEnabled;public static bool InActionRange(uint a,Actor actor)=>!BlockedTargets.Contains(actor.GameObjectId);public static bool ActionLearned(uint a)=>!Unlearned.Contains(a);public static uint OriginalHook(uint a)=>a==16161?25758:a==16148?36935:a;public static bool ActionReadyForTarget(uint a,ulong id,bool recast,bool cast)=>!Unavailable.Contains(a)&&!BlockedTargets.Contains(id);}
 static class Service {
+ internal static readonly ConfirmedHealth confirmedHealth=new();
+ internal static readonly CastDamageAttribution attribution=new();
+ internal static bool Active=>true;
+ internal static DateTime frame;
+ static void Context(){}
  internal static Actor[] party=[], enemies=[];
  internal static Dictionary<ulong,SurvivalRisk> risks=[];
  internal static Dictionary<ulong,HealthTrend> trends=[];
@@ -69,7 +77,7 @@ static class Fixture {
  public static HashSet<uint> Unavailable=[],Unlearned=[],Excluded=[],RaidwideActions=[];public static HashSet<ulong> BlockedTargets=[];
  public static bool Unsynced,CureEnabled=true;public static uint CureAction,Combo;public static float ComboTime,Cast,Gcd,Lock;
  public static SurvivalOption Pot;
- public static void Reset(float hp=30,float loss=40,float seconds=2){Self=new(){GameObjectId=1,CurrentHp=(uint)hp};Ally=new(){GameObjectId=2};EnemyTarget=null;Unavailable.Clear();Unlearned.Clear();Excluded.Clear();BlockedTargets.Clear();RaidwideActions.Clear();Unsynced=false;CureEnabled=true;CureAction=Combo=0;ComboTime=Cast=Gcd=Lock=0;Pot=default;Service.party=[Self,Ally];Service.enemies=[];Service.risks=new(){[1]=new(hp,0,loss,seconds),[2]=new(100,0,0,3)};Service.hits.Clear();Service.stacks.Clear();Service.trends.Clear();Service.heals.Clear();Service.bolideUsed=false;Service.diagnosticAt=long.MaxValue;}
+ public static void Reset(float hp=30,float loss=40,float seconds=2){Self=new(){GameObjectId=1,CurrentHp=(uint)hp};Ally=new(){GameObjectId=2};EnemyTarget=null;Unavailable.Clear();Unlearned.Clear();Excluded.Clear();BlockedTargets.Clear();RaidwideActions.Clear();Unsynced=false;CureEnabled=true;CureAction=Combo=0;ComboTime=Cast=Gcd=Lock=0;Pot=default;Service.party=[Self,Ally];Service.enemies=[];Service.risks=new(){[1]=new(hp,0,loss,seconds),[2]=new(100,0,0,3)};Service.confirmedHealth.Reset();Service.attribution.Reset();Service.hits.Clear();Service.stacks.Clear();Service.trends.Clear();Service.heals.Clear();Service.bolideUsed=false;Service.diagnosticAt=long.MaxValue;}
  public static uint Select(out ulong recipient,bool protection=true,bool recovery=true,bool shorts=true){Service.TrySelect(new(2,2,Self.CurrentHp,false,null),protection,recovery,shorts,out var action,out recipient,out _);return action;}
  public static void NoMits(){Unavailable.UnionWith(new uint[]{25758,36935,7531,16140,7535});}
 }
@@ -130,10 +138,24 @@ class Tests {
   Service.stacks[(50,123)]=(2,6,4,Environment.TickCount64);Service.risks.Clear();Check(!Service.Predict(Self).Lethal,"A larger current stack reduces the observed shared-damage estimate");
   Self.Position=new(20,0,0);Service.risks.Clear();Check(!Service.Predict(Self).Lethal,"A player outside the stack radius is not assigned its damage");
   Reset(30,0);Service.risks.Clear();Service.trends[1]=new();long now=Environment.TickCount64;Service.trends[1].Observe(90,now-1000);Service.trends[1].Observe(30,now);Check(Service.Predict(Self).Lethal,"Observed sustained HP loss can predict an emergency without BossMod");
+  Reset(100,0);now=Environment.TickCount64;Unsynced=true;Ally.CurrentHp=40;
+  Service.attribution.Frame([new(10,1000,0,now-26000,now-20000,Vector3.Zero)],now-22000);
+  Service.attribution.Frame([],now-19950);Service.attribution.Observe(20,9020,true,Vector3.Zero,2000,2,60,0,now-19400);
+  Check(Service.attribution.Predict(10,1000,2,now).Count==0,"One temporal helper association is not trusted");
+  Service.attribution.Frame([new(10,1000,0,now-16000,now-10000,Vector3.Zero)],now-12000);
+  Service.attribution.Frame([],now-9950);Service.attribution.Observe(20,9020,true,Vector3.Zero,2000,2,60,0,now-9400);
+  Service.enemies=[new(){GameObjectId=10,CastActionId=1000,IsCasting=true,TotalCastTime=6,CurrentCastTime=4}];
+  Service.risks.Remove(2);Service.trends[2]=new();Service.trends[2].Observe(40,now);
+  Check(Select(out recipient)==25758&&recipient==2&&Ally.CurrentHp==40,"Learned helper damage selects Corundum two seconds before impact without waiting for an HP drop");
+  Service.enemies[0].CastTargetObjectId=1;Service.risks.Remove(2);Check(Select(out _)==0,"A different explicit party target cannot inherit the old victim association");
+  Reset(100,0);now=Environment.TickCount64;Service.confirmedHealth.Read(1,100,100,now-100);Service.trends[1]=new();Service.trends[1].Observe(100,now-100);
+  Service.ScriptedHealth(99,0,1,1);Service.risks.Clear();Check(!Service.Predict(Self).Lethal&&Select(out _)==0,"HP-to-one effect does not invent an ongoing lethal rate or waste Superbolide");
+  Service.enemies=[new(){GameObjectId=50,CastActionId=123,CastTargetObjectId=1,IsCasting=true,TotalCastTime=6,CurrentCastTime=4}];Service.hits[(50,123,1)]=(5,now,0);Service.risks.Clear();
+  Check(Service.Predict(Self).Lethal,"A real incoming hit after HP-to-one remains eligible for protection");
   Console.WriteLine($"Gunbreaker survival: {checks} production prediction, priority and recipient checks passed.");
  }
 }
-'''.replace('PRODUCTION', methods).replace('PLAN', plan).replace('TREND', trend)
+'''.replace('PRODUCTION', methods).replace('PLAN', plan).replace('TREND', trend).replace('MODELS', models)
         with tempfile.TemporaryDirectory() as directory:
             p = Path(directory)
             (p/'Replay.csproj').write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup></Project>')
