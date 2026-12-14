@@ -183,6 +183,7 @@ internal static unsafe class GunbreakerSurvival
         Capture();
         var self = Risk(Player.Object!);
         float landing = Math.Max(NativeExecution.Capture().AnimationLock, NativeExecution.Capture().CastRemaining) + .7f;
+        float gcdPeriod = NativeExecution.Capture().GcdTotal > 0 ? NativeExecution.Capture().GcdTotal : 2.5f;
         var options = new List<SurvivalOption>();
         if (self.Lethal)
         {
@@ -194,8 +195,15 @@ internal static unsafe class GunbreakerSurvival
                 Add(GNB.Nebula, OriginalHook(GNB.Nebula) == GNB.Nebula ? .3f : .4f, GNB.Buffs.Nebula, GNB.Buffs.GreatNebula);
                 Add(RoleActions.Tank.Rampart, .2f, 1191);
                 Add(GNB.Camouflage, .1f, GNB.Buffs.Camouflage);
-                if (enemies.Where(e => e.TargetObjectId == selfId || e.IsCasting && e.CastTargetObjectId == selfId)
-                    .All(e => System.Numerics.Vector3.Distance(e.Position, Player.Object!.Position) - e.HitboxRadius - Player.Object.HitboxRadius <= 5 &&
+                var threats = enemies.Where(e => e.TargetObjectId == selfId || e.IsCasting).ToArray();
+                bool ongoingSurvivable = trends.TryGetValue(selfId, out var trend) && trend.ExpectedLoss(self.Seconds + .7f, Environment.TickCount64) < self.Health + self.Shield;
+                if (ongoingSurvivable && threats.Length == 1 && threats[0].IsCasting && threats[0].IsCastInterruptible &&
+                    ExperimentalSelection.AutoRoleMechanics && Ready(RoleActions.Tank.Interject, threats[0].GameObjectId))
+                    options.Insert(0, new(RoleActions.Tank.Interject, 1, 0, landing, Recipient: threats[0].GameObjectId));
+                if (ongoingSurvivable && threats.Length > 0 && threats.All(e => e.IsCasting &&
+                    Data.ActionWatching.ActionSheet.TryGetValue(e.CastActionId, out var row) && row.AttackType.RowId == 5))
+                    Add(GNB.HeartOfLight, .1f, GNB.Buffs.HeartOfLight);
+                if (threats.Length > 0 && threats.All(e => System.Numerics.Vector3.Distance(e.Position, Player.Object!.Position) - e.HitboxRadius - Player.Object.HitboxRadius <= 5 &&
                         e.CanApplyStatus(RoleActions.Tank.Debuffs.Reprisal) && !e.HasStatus(RoleActions.Tank.Debuffs.Reprisal)))
                     Add(RoleActions.Tank.Reprisal, .1f);
             }
@@ -203,13 +211,13 @@ internal static unsafe class GunbreakerSurvival
             {
                 uint cure = Variant.Cure;
                 if (cure != 0 && IsEnabled(Combos.Preset.Variant_Tank_Cure) && ActionLearned(cure) && ActionRoutes.Allowed(cure) && NativeExecution.BaseAvailable(cure, recipient))
-                    options.Add(new(cure, 0, heals.GetValueOrDefault(cure), Math.Max(landing, NativeExecution.Capture().GcdRemaining + NativeExecution.CastTime(cure) + .7f)));
+                    options.Add(new(cure, 0, heals.GetValueOrDefault(cure), Math.Max(landing, NativeExecution.Capture().GcdRemaining + NativeExecution.CastTime(cure) + .7f), Recast: gcdPeriod));
                 if (!Player.Object.HasStatus(GNB.Buffs.Aurora) && Ready(GNB.Aurora, recipient) && self.Seconds >= 3)
                     options.Add(new(GNB.Aurora, 0, heals.GetValueOrDefault(GNB.Aurora), 3));
                 if (ComboTimer > 0 && ComboAction == GNB.KeenEdge && Ready(GNB.BrutalShell, CurrentTarget?.GameObjectId ?? 0))
-                    options.Add(new(GNB.BrutalShell, 0, heals.GetValueOrDefault(GNB.BrutalShell), Math.Max(landing, NativeExecution.Capture().GcdRemaining + .7f)));
+                    options.Add(new(GNB.BrutalShell, 0, heals.GetValueOrDefault(GNB.BrutalShell), Math.Max(landing, NativeExecution.Capture().GcdRemaining + .7f), Recast: gcdPeriod));
                 var pot = Potion();
-                if (pot.Action != 0) options.Add(pot with { Landing = landing });
+                if (pot.Action != 0) options.Add(pot with { Landing = landing + .4f, Lock = 1.1f });
             }
             var save = GunbreakerSurvivalPlan.Save(self, options);
             // A first, unmeasured direct heal may still be useful. Try it only
@@ -219,6 +227,7 @@ internal static unsafe class GunbreakerSurvival
             if (save is { } alternative)
             {
                 action = alternative.Item ? Items.UseItem(alternative.Action % 1000000) : alternative.Action;
+                if (alternative.Recipient != 0) recipient = alternative.Recipient;
                 if (action == GNB.BrutalShell) recipient = CurrentTarget!.GameObjectId;
                 reason = "Lethal forecast: viable mitigation or recovery before Superbolide";
             }
@@ -230,7 +239,7 @@ internal static unsafe class GunbreakerSurvival
             void Add(uint root, float reduction, params ushort[] statuses)
             {
                 if (!statuses.Any(s => Player.Object.HasStatus(s)) && Ready(root, Player.Object.GameObjectId))
-                    options.Add(new(OriginalHook(root), reduction, 0, landing));
+                    options.Add(new(OriginalHook(root), reduction, root == GNB.Nebula && OriginalHook(root) != root ? 20 : 0, landing));
             }
         }
         if (action == 0 && protection && shorts && IsUnsynced() && !self.Lethal && Ready(GNB.HeartOfStone, recipient))
@@ -260,7 +269,8 @@ internal static unsafe class GunbreakerSurvival
         return action != 0;
     }
     private static bool Ready(uint root, ulong target) => ActionLearned(root) && ActionRoutes.Allowed(OriginalHook(root)) &&
-        ActionReadyForTarget(OriginalHook(root), target, true, true);
+        ActionReadyForTarget(OriginalHook(root), target, true, true) &&
+        (target == Player.Object!.GameObjectId || Svc.Objects.SearchById(target) is IBattleChara actor && InActionRange(OriginalHook(root), actor));
 
     private static SurvivalOption Potion()
     {

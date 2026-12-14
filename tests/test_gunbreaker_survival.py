@@ -27,13 +27,16 @@ using IBattleChara = Actor;
 record struct TankPressure(int Attackers,int CloseAttackers,float Health,bool IncomingBuster,float? Impact);
 PLAN
 TREND
-class Actor {public ulong GameObjectId;public uint CurrentHp=100,MaxHp=100;public bool IsCasting;public float TotalCastTime,CurrentCastTime;public ulong CastTargetObjectId,TargetObjectId;public uint CastActionId;public Vector3 Position;public float HitboxRadius;public HashSet<ushort> Status=[];public bool HasStatus(ushort s)=>Status.Contains(s);public bool CanApplyStatus(ushort s)=>true;public uint RawShieldValue()=>0;}
+class Actor {public ulong GameObjectId;public uint CurrentHp=100,MaxHp=100;public bool IsCasting,IsCastInterruptible;public float TotalCastTime,CurrentCastTime;public ulong CastTargetObjectId,TargetObjectId;public uint CastActionId;public Vector3 Position;public float HitboxRadius;public HashSet<ushort> Status=[];public bool HasStatus(ushort s)=>Status.Contains(s);public bool CanApplyStatus(ushort s)=>true;public uint RawShieldValue()=>0;}
 static class Player {public static Actor Object=>Self;}
 static class Variant {public static uint Cure=>CureAction;}
-static class GNB {public const uint HeartOfStone=16161,HeartOfCorundum=25758,Superbolide=16152,Nebula=16148,Camouflage=16140,Aurora=16151,KeenEdge=16137,BrutalShell=16139;public static class Buffs {public const ushort HeartOfStone=1840,HeartOfCorundum=2683,Nebula=1834,GreatNebula=3838,Camouflage=1832,Aurora=1835,ClarityOfCorundum=2684;}}
-static class RoleActions {public static class Tank {public const uint Rampart=7531,Reprisal=7535;public static class Debuffs {public const ushort Reprisal=1193;}}}
+static class GNB {public const uint HeartOfStone=16161,HeartOfCorundum=25758,Superbolide=16152,Nebula=16148,Camouflage=16140,Aurora=16151,HeartOfLight=16160,KeenEdge=16137,BrutalShell=16139;public static class Buffs {public const ushort HeartOfStone=1840,HeartOfCorundum=2683,Nebula=1834,GreatNebula=3838,Camouflage=1832,Aurora=1835,ClarityOfCorundum=2684,HeartOfLight=1839;}}
+static class RoleActions {public static class Tank {public const uint Rampart=7531,Reprisal=7535,Interject=7538;public static class Debuffs {public const ushort Reprisal=1193;}}}
 namespace Combos {enum Preset {Variant_Tank_Cure}}
 namespace Data.BattleData {static class BattleData {public static bool IsRaidwide(uint a)=>Fixture.RaidwideActions.Contains(a);}}
+namespace Data {static class ActionWatching {public static Dictionary<uint,Row> ActionSheet=[];}class Row {public Ref AttackType=new();}class Ref {public uint RowId;}}
+static class ExperimentalSelection {public static bool AutoRoleMechanics;}
+static class Svc {public static Table Objects=new();}class Table {public Actor? SearchById(ulong id)=>Service.party.Concat(Service.enemies).FirstOrDefault(p=>p.GameObjectId==id);}
 static class EncounterDamage {public static (ulong Recipient,float? Seconds)Tankbuster(ulong id)=>(0,null);}
 static class BossForecastProvider {public static float? Raidwide=>null;}
 static class EncounterForecast {public static float? Earliest(float? a,float? b)=>a is null?b:b is null?a:Math.Min(a.Value,b.Value);}
@@ -41,8 +44,8 @@ static class ActionRoutes {public static bool Allowed(uint action)=>!Excluded.Co
 static class Items {public static uint UseItem(uint id)=>2000000+id;}
 static class AccordDiagnostics {public static class DiagnosticLog {public static void Event(string kind,Func<object> data){_ = data();}}}
 static class NativeExecution {public static State Capture()=>new();public static float CastTime(uint action)=>Cast;public static bool BaseAvailable(uint action,ulong recipient)=>!Unavailable.Contains(action);}
-class State {public float AnimationLock=>Fixture.Lock;public float CastRemaining=>0;public float GcdRemaining=>Gcd;}
-static class Functions {public static uint ComboAction=>Combo;public static float ComboTimer=>ComboTime;public static Actor? CurrentTarget=>EnemyTarget;public static bool IsEnabled(Combos.Preset p)=>CureEnabled;public static bool ActionLearned(uint a)=>!Unlearned.Contains(a);public static uint OriginalHook(uint a)=>a==16161?25758:a==16148?36935:a;public static bool ActionReadyForTarget(uint a,ulong id,bool recast,bool cast)=>!Unavailable.Contains(a)&&!BlockedTargets.Contains(id);}
+class State {public float GcdTotal=>2.5f;public float AnimationLock=>Fixture.Lock;public float CastRemaining=>0;public float GcdRemaining=>Gcd;}
+static class Functions {public static uint ComboAction=>Combo;public static float ComboTimer=>ComboTime;public static Actor? CurrentTarget=>EnemyTarget;public static bool IsEnabled(Combos.Preset p)=>CureEnabled;public static bool InActionRange(uint a,Actor actor)=>!BlockedTargets.Contains(actor.GameObjectId);public static bool ActionLearned(uint a)=>!Unlearned.Contains(a);public static uint OriginalHook(uint a)=>a==16161?25758:a==16148?36935:a;public static bool ActionReadyForTarget(uint a,ulong id,bool recast,bool cast)=>!Unavailable.Contains(a)&&!BlockedTargets.Contains(id);}
 static class Service {
  internal static Actor[] party=[], enemies=[];
  internal static Dictionary<ulong,SurvivalRisk> risks=[];
@@ -85,6 +88,15 @@ class Tests {
   Service.bolideUsed=true;Check(Select(out _)==0,"Confirmed Superbolide is not repeated within the fight");
   Service.bolideUsed=false;Check(Select(out _,protection:false)==0,"Auto mitigation off leaves Superbolide manual");
   Excluded.Add(16152);Check(Select(out _)==0,"Superbolide route exclusion honored");
+  Reset(30,32);NoMits();Unavailable.Remove(7535);Check(Select(out _)==16152,"Reprisal without an affected enemy is not credited as a survival option");
+  Service.enemies=[new(){GameObjectId=50,TargetObjectId=1,Position=new(2,0,0)}];Check(Select(out _)==7535,"Reprisal may save us when the actual attacker is in range");
+  Service.enemies[0].Position=new(20,0,0);Check(Select(out _)==16152,"Out-of-range Reprisal never postpones Superbolide");
+  Reset(30,80);NoMits();Unavailable.Remove(36935);Check(Select(out _)==36935,"Great Nebula maximum-HP increase is included in a sufficient save");
+  Reset(10,100);NoMits();Service.trends[1]=new();Service.enemies=[new(){GameObjectId=50,IsCasting=true,IsCastInterruptible=true,CastTargetObjectId=1,Position=new(20,0,0)}];ExperimentalSelection.AutoRoleMechanics=true;
+  Check(Select(out recipient)==7538&&recipient==50,"A valid interrupt avoids invuln and retains the hostile recipient");
+  ExperimentalSelection.AutoRoleMechanics=false;Check(Select(out _)==16152,"Interrupt opt-out is honored");
+  Reset(30,32);NoMits();Service.trends[1]=new();Service.enemies=[new(){GameObjectId=50,IsCasting=true,CastActionId=777,Position=new(20,0,0)}];Data.ActionWatching.ActionSheet[777]=new(){AttackType=new(){RowId=5}};
+  Check(Select(out _)==16160,"Known magical cast can be survived with Heart of Light rather than invuln");
   Reset(10,100);NoMits();Unlearned.Add(16152);Check(Select(out _)==0,"Locked Superbolide is not selected");
   Reset(30,40);NoMits();Pot=new(1004551,0,20,.7f,true);Check(Select(out recipient)==2004551&&recipient==1,"A sufficient HQ potion avoids Superbolide");
   Check(Select(out _,recovery:false)==16152,"Auto support controls consumable recovery");
@@ -103,6 +115,11 @@ class Tests {
   Check(GunbreakerSurvivalPlan.Save(new(30,0,50,1),pair)==null,"An impossible double weave does not delay invuln");
   var triple=new[]{new SurvivalOption(1,.15f,0,.7f),new SurvivalOption(2,.15f,0,.7f),new SurvivalOption(3,0,10,.7f)};
   Check(GunbreakerSurvivalPlan.Save(new(30,0,55,3),triple)!=null,"Consider three-action saves when time permits");
+  var doubleGcd=new[]{new SurvivalOption(1,0,15,.7f,Recast:2.5f),new SurvivalOption(2,0,15,.7f,Recast:2.5f)};
+  Check(GunbreakerSurvivalPlan.Save(new(30,0,50,2),doubleGcd)==null,"Two GCD heals cannot be treated as a double weave");
+  Check(GunbreakerSurvivalPlan.Save(new(30,0,50,3.5f),doubleGcd)!=null,"Two GCD recovery actions are considered when both fit");
+  var itemPair=new[]{new SurvivalOption(1,0,10,1.1f,true,Lock:1.1f),new SurvivalOption(2,.2f,0,.7f)};
+  Check(GunbreakerSurvivalPlan.Save(new(30,0,45,1.5f),itemPair)==null,"Potion lock cannot be modeled as a short ability double weave");
   Reset(100,0);Service.risks.Clear();Service.trends[1]=new();
   var enemy=new Actor(){GameObjectId=50,IsCasting=true,CastTargetObjectId=1,CastActionId=123,TotalCastTime=4,CurrentCastTime=2};Service.enemies=[enemy];
   Check(!Service.Predict(Self).Lethal,"An unknown targeted cast is not assigned fabricated damage");

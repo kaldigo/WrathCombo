@@ -22,6 +22,11 @@ Native/direct manual Corundum and Superbolide remain available.
   must fit their landing times plus successive ability locks before impact.
   An unmeasured direct heal is attempted only with time left for the fallback.
   A merely ready or insufficient potion/HoT does not delay the invulnerability.
+  Great Nebula's maximum-HP increase is included. Known magical casts may use
+  Heart of Light; an interrupt can remove a single lethal cast when Auto role
+  mechanics permits it and observed ongoing damage remains survivable. Reprisal
+  is credited only when relevant enemies are in its range. Multiple GCD recovery
+  actions retain GCD spacing; potions use a conservative 1.1-second item window.
 - Superbolide is available in all PvE content, not only unrestricted duties. A
   confirmed use (including manual use) prevents another automatic use in the
   same continuous combat. Temporary maximum-HP changes do not clear that guard.

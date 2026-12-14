@@ -8,7 +8,8 @@ internal readonly record struct SurvivalRisk(float Health, float Shield, float L
 {
     internal bool Lethal => float.IsFinite(Loss) && Loss > 0 && Health + Shield <= Loss;
 }
-internal readonly record struct SurvivalOption(uint Action, float Reduction, float Heal, float Landing, bool Item = false);
+internal readonly record struct SurvivalOption(uint Action, float Reduction, float Heal, float Landing, bool Item = false, ulong Recipient = 0,
+    float Recast = 0, float Lock = .7f);
 internal static class GunbreakerSurvivalPlan
 {
     // Hold the short cooldown through routine healthy pack damage. In an
@@ -30,7 +31,10 @@ internal static class GunbreakerSurvivalPlan
             {
                 if (System.Numerics.BitOperations.PopCount((uint)mask) != count) continue;
                 var sequence = usable.Where((_, index) => (mask & (1 << index)) != 0).ToArray();
-                if (sequence.Max(o => o.Landing) + (count - 1) * .7f <= risk.Seconds && Survives(risk, sequence)) return sequence[0];
+                int gcds = sequence.Count(o => o.Recast > 0);
+                float locks = sequence.Sum(o => o.Lock) - sequence.Max(o => o.Lock);
+                float extraGcd = gcds > 1 ? (gcds - 1) * Math.Max(0, sequence.Max(o => o.Recast) - .7f) : 0;
+                if (sequence.Max(o => o.Landing) + locks + extraGcd <= risk.Seconds && Survives(risk, sequence)) return sequence[0];
             }
         return null;
     }
