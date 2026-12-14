@@ -211,8 +211,10 @@ public sealed unsafe class CustomActionManager : IDisposable
         {
             _iconTextures[action.IconId] = action.TextureForItems;
         }
-        else
+        else if (!_iconTextures.ContainsKey(action.IconId))
         {
+            // Aliases share the custom action icon IDs. A game-icon fallback
+            // must not replace an image already supplied for that shared ID.
             if (_texProv.TryGetFromGameIcon(new GameIconLookup() { IconId = action.IconId, HiRes = true }, out var tex))
                 _iconTextures[action.IconId] = tex;
         }
