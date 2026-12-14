@@ -276,7 +276,7 @@ internal class Debug : ConfigWindow, IDisposable
             CustomStyleText("Combat Time:", CombatEngageDuration().ToString("mm\\:ss\\:ff"));
             CustomStyleText("Hitbox Radius:", player.HitboxRadius);
             CustomStyleText("Movement Time:", TimeMoving.ToString("mm\\:ss\\:ff"));
-            CustomStyleText($"Dashing:", IsDashing());
+            CustomStyleText($"Dashing:", P.MoveHook.Available ? IsDashing().ToString() : "Unavailable (diagnostic hook)");
             CustomStyleText("In Boss Encounter:", InBossEncounter());
             CustomStyleText("Shield Percentage:", player.ShieldPercentage);
             CustomStyleText("Shield Actual Value:", player.RawShieldValue());

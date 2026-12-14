@@ -58,6 +58,17 @@ internal unsafe class MovementHook : IDisposable
     private delegate void RMIWalkDelegate(MoveControllerSubMemberForMine* self, float* sumLeft, float* sumForward, float* sumTurnLeft, byte* haveBackwardOrStrafe, byte* a6, byte bAdditiveUnk);
     [Signature("E8 ?? ?? ?? ?? 80 7B 3E 00 48 8D 3D", DetourName = nameof(RMIWalkDetour))]
     private readonly Hook<RMIWalkDelegate> _rmiWalkHook = null!;
+    private bool initializationAttempted, disposed;
+    internal bool Available
+    {
+        get
+        {
+            // Only the debug panel requests this observation. Do not allocate a
+            // native diagnostic hook during normal engine/icon initialization.
+            if (!disposed && !initializationAttempted) Initialize();
+            return !disposed && _rmiWalkHook is { IsDisposed: false, IsEnabled: true };
+        }
+    }
 
     private void RMIWalkDetour(MoveControllerSubMemberForMine* self, float* sumLeft, float* sumForward, float* sumTurnLeft, byte* haveBackwardOrStrafe, byte* a6, byte bAdditiveUnk)
     {
@@ -68,13 +79,27 @@ internal unsafe class MovementHook : IDisposable
 
     public void Dispose()
     {
-        _rmiWalkHook?.Dispose();
+        disposed = true;
+        try { _rmiWalkHook?.Dispose(); }
+        finally { Instance = null; }
     }
 
-    internal MovementHook()
+    private void Initialize()
     {
-        Svc.Hook.InitializeFromAttributes(this);
-        _rmiWalkHook.Enable();
+        initializationAttempted = true;
+        try
+        {
+            Svc.Hook.InitializeFromAttributes(this);
+            _rmiWalkHook.Enable();
+        }
+        catch (Exception ex)
+        {
+            // This hook only supplies the debug Dashing display. Actual movement
+            // decisions use AgentMap/Player state and must not depend on it.
+            // Clean up a hook created before Enable failed; never leave it active.
+            Dispose();
+            Svc.Log.Warning(ex, "Optional dash diagnostic hook unavailable. Rotation movement checks and custom action buttons do not depend on this diagnostic.");
+        }
     }
 }
 
