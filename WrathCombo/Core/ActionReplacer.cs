@@ -131,6 +131,8 @@ internal sealed class ActionReplacer : IDisposable
         using var timing = AccordDiagnostics.PerformanceTimings.Measure(AccordDiagnostics.TimedPath.Preview);
         if (actionID is Engine.EmergencyRotation.Single or Engine.EmergencyRotation.Area) return actionID;
         if (Engine.AutomationOwnership.ExternalAction) return OriginalHook(actionID);
+        uint replay = Engine.SelectionRuntime.QueuedReplacement(actionID);
+        if (replay != 0) return replay;
         try
         {
             // A validated targetless result must bypass the icon cache as well as rotation replacement.
@@ -220,7 +222,7 @@ internal sealed class ActionReplacer : IDisposable
                         return All.Cease;
                     }
 
-                    var selected = Engine.ActionRoutes.Filter(Engine.PvPIntentRouting.Filter(newActionID));
+                    var selected = Engine.ActionRoutes.Filter(newActionID);
                     if (selected == All.Cease && !idleIcons.ContainsKey(actionID))
                         RememberProviderStarter(actionID, combo);
                     return selected;
@@ -232,7 +234,7 @@ internal sealed class ActionReplacer : IDisposable
                 foreach (var combo in FilteredCombos)
                     if (CustomComboFunctions.IsEnabled(combo.Preset) && RememberProviderStarter(actionID, combo)) break;
 
-            return actionID == Engine.PveIntentRouting.FullRotation ? All.Cease : Engine.ActionRoutes.Filter(OriginalHook(actionID));
+            return Engine.PvPIntentRouting.Active || actionID == Engine.PveIntentRouting.FullRotation ? All.Cease : Engine.ActionRoutes.Filter(OriginalHook(actionID));
         }
 
         catch (Exception ex)

@@ -94,6 +94,12 @@ internal static class SCHPvP
                 return Expedient;
 
             // Uses Biolysis on cooldown or with Recitation when Expedient is enabled with safety for too long of an expedient cooldown. 
+            if (PvPIntentRouting.Active && (PvPIntentRouting.Area || PvPIntentRouting.Explicit(CombatRequest.Offense)) &&
+                CurrentTarget is { } infected && infected.HasStatus(Debuffs.Biolysis) &&
+                GetRemainingCharges(DeploymentTactics) > 1 && PvpTargetEligibility.CanDamage(DeploymentTactics, infected) &&
+                InActionRange(DeploymentTactics, infected) && ActionReadyForTarget(DeploymentTactics, infected.GameObjectId))
+                return PvpAllySelection.Publish(actionID, DeploymentTactics, infected, "Spread Biolysis on its confirmed target");
+
             if (IsEnabled(Preset.SCHPvP_Biolysis) && IsOffCooldown(Biolysis) &&
                 (!PvpAllySelection.Active || CurrentTarget is { } bioTarget && PvpTargetEligibility.CanDamage(Biolysis, bioTarget)))
             {
@@ -106,7 +112,8 @@ internal static class SCHPvP
                 return PvPHealer.Diabrosis;
 
             // Uses Deployment Tactics when available
-            if ((IsEnabled(Preset.SCHPvP_DeploymentTactics) || PvPIntentRouting.Area) &&
+            if (IsEnabled(Preset.SCHPvP_DeploymentTactics) && !PvPIntentRouting.Area &&
+                !PvPIntentRouting.Explicit(CombatRequest.Offense) &&
                 GetRemainingCharges(DeploymentTactics) > 1 && CurrentTarget.HasStatus(Debuffs.Biolysis))
                 return DeploymentTactics;
 

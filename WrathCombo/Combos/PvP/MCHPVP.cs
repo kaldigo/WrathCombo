@@ -102,7 +102,10 @@ internal static partial class MCHPvP
                 return PvPPhysRanged.EagleEyeShot;
             if(Engine.PvPIntentRouting.Active && canWeave && CurrentTarget.HasStatus(Debuffs.Wildfire) &&
                 CurrentTarget.Status(Debuffs.Wildfire).RemainingTimeOrZero()<=1 && OriginalHook(Wildfire)!=Wildfire)
-                return Engine.PvPIntentRouting.BoundRelease(actionID, Wildfire, OriginalHook(Wildfire));
+            {
+                uint release = Engine.PvPIntentRouting.BoundRelease(actionID, Wildfire, OriginalHook(Wildfire));
+                if (release != PvE.All.Cease) return release;
+            }
 
             // Guard is a damage reduction, not absolute immunity. Drill's reviewed
             // PvP exception must remain available without bypassing true immunity.
@@ -117,7 +120,8 @@ internal static partial class MCHPvP
                 if (IsEnabled(Preset.MCHPvP_BurstMode_MarksmanSpite) && HasBattleTarget() && GetTargetCurrentHP() < MCHPvP_MarksmanSpite && IsLB1Ready)
                     return MarksmanSpite;
 
-                if (IsEnabled(Preset.MCHPvP_BurstMode_Wildfire) && canWeave && overheated && IsOffCooldown(Wildfire))
+                if (IsEnabled(Preset.MCHPvP_BurstMode_Wildfire) && canWeave && overheated && IsOffCooldown(Wildfire) &&
+                    (!Engine.PvPIntentRouting.Active || OriginalHook(Wildfire) == Wildfire))
                     return OriginalHook(Wildfire);
 
                 // FullMetalField condition when not overheated or if overheated and FullMetalField is off cooldown

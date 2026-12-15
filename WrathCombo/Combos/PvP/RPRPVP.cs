@@ -95,7 +95,8 @@ internal static class RPRPvP
             #region Variables
             bool canWeave = CanWeave();                    
             bool canBind = !CurrentTarget.HasStatus(PvPCommon.Debuffs.Bind);
-            bool deathWarrantReady = Options.Enabled(Feature.PvPRprWarrantInitiation) && IsOffCooldown(DeathWarrant);
+            bool deathWarrantReady = Options.Enabled(Feature.PvPRprWarrantInitiation) && IsOffCooldown(DeathWarrant) &&
+                (!PvPIntentRouting.Active || OriginalHook(DeathWarrant) == DeathWarrant);
             bool plentifulReady = IsOffCooldown(PlentifulHarvest);
             bool enshrouded = LocalPlayer.HasStatus(Buffs.Enshrouded);
             float enshroudStacks = LocalPlayer.Status(Buffs.Enshrouded).Stacks;
@@ -105,7 +106,10 @@ internal static class RPRPvP
 
             if(PvPIntentRouting.Active && canWeave && LocalPlayer.HasStatus(Buffs.DeathWarrant) &&
                 LocalPlayer.Status(Buffs.DeathWarrant).RemainingTimeOrZero()<=3)
-                return PvPIntentRouting.BoundRelease(actionID, DeathWarrant, OriginalHook(DeathWarrant));
+            {
+                uint release = PvPIntentRouting.BoundRelease(actionID, DeathWarrant, OriginalHook(DeathWarrant));
+                if (release != All.Cease) return release;
+            }
 
             // Arcane Cirle Option
             if (IsEnabled(Preset.RPRPvP_Burst_ArcaneCircle)
@@ -133,7 +137,9 @@ internal static class RPRPvP
                     {
                         // Enshrouded Death Warrant Option
                         if (IsEnabled(Preset.RPRPvP_Burst_Enshrouded_DeathWarrant) &&
-                            deathWarrantReady && enshroudStacks >= 3 && InActionRange(DeathWarrant) || LocalPlayer.HasStatus(Buffs.DeathWarrant) && LocalPlayer.Status(Buffs.DeathWarrant).RemainingTimeOrZero() <= 3)
+                            (deathWarrantReady && enshroudStacks >= 3 && InActionRange(DeathWarrant) ||
+                             !PvPIntentRouting.Active && LocalPlayer.HasStatus(Buffs.DeathWarrant) &&
+                             LocalPlayer.Status(Buffs.DeathWarrant).RemainingTimeOrZero() <= 3))
                             return OriginalHook(DeathWarrant);
 
                         // Lemure's Slice
@@ -208,10 +214,10 @@ internal static class RPRPvP
             if (ActionReady(VoidReaping))
                 return VoidReaping;
 
-            if (ComboAction == Slice)
+            if (ComboTimer > 0 && ComboAction == Slice)
                 return WaxingSlice;
 
-            if (ComboAction == WaxingSlice)
+            if (ComboTimer > 0 && ComboAction == WaxingSlice)
                 return InfernalSlice;
 
             return Slice;

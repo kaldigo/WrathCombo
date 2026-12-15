@@ -121,6 +121,10 @@ internal static class GNBPvP
                 }
 
                 //RoughDivide overcap protection
+                if (PvPIntentRouting.Active && IsEnabled(Preset.GNBPvP_ST_GnashingFang) &&
+                    OriginalHook(GnashingFang) is SavageClaw or WickedTalon && InActionRange(GnashingFang))
+                    return OriginalHook(GnashingFang);
+
                 if (IsEnabled(Preset.GNBPvP_RoughDivide))
                 {
                     if (HasCharges(RoughDivide) && !LocalPlayer.HasStatus(Buffs.NoMercy) && !JustUsed(RoughDivide, 3f) &&

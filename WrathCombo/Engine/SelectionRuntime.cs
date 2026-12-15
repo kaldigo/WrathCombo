@@ -101,7 +101,7 @@ internal static class SelectionRuntime
     internal sealed class PressScope : IDisposable
     {
         private readonly PressScope? parent = currentPress;
-        internal uint SentAction;
+        internal uint SentAction, ReplayInput, ReplayAction;
         internal ushort Source;
         private readonly bool previous;
         internal PressScope(bool refresh)
@@ -119,6 +119,8 @@ internal static class SelectionRuntime
         }
     }
     internal static PressScope BeginPress(bool queued, uint input = 0) => new PressScope(!queued && (PvPIntentRouting.Enabled || ExperimentalSelection.ActiveHealer || ExperimentalSelection.ActivePreparedAction || ExperimentalSelection.ActiveNinja || ExperimentalSelection.ActiveDrg || ExperimentalSelection.ActiveTargets || input == PveIntentRouting.FullRotation));
+    internal static uint QueuedReplacement(uint input) =>
+        currentPress is { ReplayAction: not 0 } press && input == press.ReplayInput ? press.ReplayAction : 0;
     internal static bool ConsumePressRefresh() { bool refresh = refreshOnPress; refreshOnPress = false; return refresh; }
     private static readonly Dictionary<uint, SelectionDecision> previews = new();
     private static readonly PreparationSequence sequence = new();
@@ -194,7 +196,11 @@ internal static class SelectionRuntime
         // A native release inside the slidecast window is not proof of failure.
         // Keep the effect confirmation long enough for a successful slidecast;
         // it does not hold readiness or prevent another selection.
-        if (!releaseOnly) sequence.Interrupt(action);
+        if (!releaseOnly)
+        {
+            sequence.Interrupt(action);
+            if (Svc.ClientState.IsPvP) PvPIntentRouting.Interrupt(action);
+        }
         // A real preparation buff can still be used after a cancelled follow-up.
         // Do not discard it or change the saved runner preference; re-evaluate now.
         previews.Clear(); automaticDecision = null;

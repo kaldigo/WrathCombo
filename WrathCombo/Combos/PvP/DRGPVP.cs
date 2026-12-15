@@ -95,6 +95,11 @@ internal static class DRGPvP
                     GetTargetHPPercent() <= DRGPvP_SmiteThreshold)
                     return PvPMelee.Smite;
 
+                if (Engine.PvPIntentRouting.Active && IsEnabled(Preset.DRGPvP_Geirskogul) &&
+                    LocalPlayer.HasStatus(Buffs.StarCrossReady) && ActionReady(Starcross) && InActionRange(Starcross) &&
+                    LocalPlayer.Status(Buffs.StarCrossReady).RemainingTimeOrZero() <= RemainingGCD + 1)
+                    return Starcross;
+
                 if (CanWeave())
                 {
                     if (IsEnabled(Preset.DRGPvP_HighJump) && IsOffCooldown(HighJump) && !LocalPlayer.HasStatus(Buffs.StarCrossReady) && (LocalPlayer.HasStatus(Buffs.LifeOfTheDragon) || GetCooldownRemainingTime(Geirskogul) > 5)) // Will high jump after Gierskogul OR if Geir will be on cd for 2 more gcds.

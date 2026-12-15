@@ -387,6 +387,7 @@ public static class ActionWatching
             if (casterEntityId == Player.Object.EntityId && actionType == ActionType.Action)
             {
                 Engine.NativeExecution.Completed(actionId);
+                Engine.PvPIntentRouting.Confirm(actionId, header->SourceSequence);
                 Engine.IntentRouting.ConfirmAction(actionId);
                 Engine.PveIntentRouting.Confirm(actionId);
                 NIN.ConfirmTestingMudra(actionId);
@@ -720,7 +721,7 @@ public static class ActionWatching
         uint dispatchedAction = 0;
         Engine.Selection.SelectionDecision? attempt = null;
         NIN.MudraProposal? mudra = null;
-        bool? adaptiveMode = null;
+        bool? adaptiveMode = null, pvpArea = null;
         uint previousQueue = actionManager->ActionQueued ? actionManager->QueuedActionId : 0;
         ulong previousQueueTarget = actionManager->QueuedTargetId.Id;
         bool strictDecision = false, submitted = false, trackedPress = false;
@@ -730,6 +731,9 @@ public static class ActionWatching
             {
                 // Resolve once for this input. Resolving inside the search predicate
                 // reruns automatic selection for every registered custom button.
+                if (mode == ActionManager.UseActionMode.Queue && Engine.PvPIntentRouting.Enabled &&
+                    !Engine.PvPIntentRouting.Replay(actionId, targetId, selectionPress))
+                    return AccordDiagnostics.DiagnosticLog.Reject("PvP queue recipient or action no longer valid");
                 var replacedWith = actionManager->GetAdjustedActionId(actionId);
                 if (P.CustomActions.Manager.Actions.TryGetFirst(x => x.Id == replacedWith, out var customAct))
                 {
@@ -740,10 +744,12 @@ public static class ActionWatching
                     }
                 }
 
-                ulong? testingRecipient = null;
+                ulong? testingRecipient = selectionPress.ReplayAction != 0 && targetId is not (0 or 0xE0000000) ? targetId : null;
+                strictDecision = testingRecipient.HasValue;
                 Vector3? testingGround = null;
                 if (mode != ActionManager.UseActionMode.Queue)
                 {
+                    pvpArea = Engine.PvPIntentRouting.CaptureArea(actionId, replacedWith);
                     Engine.IntentRouting.ObserveInput(actionId, replacedWith);
                     if (!Engine.SelectionRuntime.Press(actionId, replacedWith, out testingRecipient, out testingGround, out attempt))
                         return AccordDiagnostics.DiagnosticLog.Reject("Native press not submitted");
@@ -759,7 +765,7 @@ public static class ActionWatching
                     raisePatient = SimpleTarget.Stack.AllyToRaise?.GameObjectId ?? 0xE0000000;
                 var queuedAct = actionManager->GetAdjustedActionId(actionManager->QueuedActionId);
 
-                if (IsEnabled(Preset.NIN_Anti_Rabbit))
+                if (!InPvP() && IsEnabled(Preset.NIN_Anti_Rabbit))
                 {
                     // If the replaced action is a mudra and we're already in a mudra sequence
                     // where the base mudra matches, ignore the input.
@@ -960,10 +966,19 @@ public static class ActionWatching
                 (!strictDecision || actionManager->QueuedTargetId.Id == targetId);
             bool accepted = submitted || matchingQueue;
             if (mode == ActionManager.UseActionMode.Queue)
+            {
                 Engine.SelectionRuntime.QueueSent(selectionPress);
+                if (Engine.PvPIntentRouting.Enabled) Engine.PvPIntentRouting.QueueSent(selectionPress.SentAction, selectionPress.Source);
+            }
             else if (trackedPress && dispatchedAction != 0)
-                Engine.SelectionRuntime.Submit(attempt, dispatchedAction, selectionPress, submitted,
-                    matchingQueue && (previousQueue != actionManager->QueuedActionId || previousQueueTarget != actionManager->QueuedTargetId.Id));
+            {
+                bool newQueue = matchingQueue && (previousQueue != actionManager->QueuedActionId || previousQueueTarget != actionManager->QueuedTargetId.Id);
+                Engine.SelectionRuntime.Submit(attempt, dispatchedAction, selectionPress, submitted, newQueue);
+                if (Engine.PvPIntentRouting.Enabled)
+                    Engine.PvPIntentRouting.Submit(actionId, dispatchedAction, actionManager->QueuedTargetId.Id, selectionPress.Source,
+                        selectionPress.SentAction == dispatchedAction || submitted && !matchingQueue && selectionPress.SentAction == 0,
+                        newQueue && selectionPress.SentAction == 0, pvpArea);
+            }
             // A rejected repeat can still see the original matching queue.
             if (trackedPress && dispatchedAction != 0 && (submitted ||
                 matchingQueue && previousQueue != actionManager->QueuedActionId))

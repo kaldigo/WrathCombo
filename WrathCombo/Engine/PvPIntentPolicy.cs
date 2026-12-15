@@ -39,6 +39,72 @@ internal static class PvPIntentPolicy
         var family = Jobs[job][index];
         Jobs[job][index] = family with { Presets = [..family.Presets, ..presets], Initiators = [..family.Initiators, ..actions] };
     }
+    // These are outputs of job logic, never a list of actions to try in order.
+    // Root transformations are also recognised by the native adjusted ID.
+    internal static bool Earned(uint job, CombatRequest kind, uint action) => (job, kind) switch
+    {
+        (19, CombatRequest.Offense) => action is 29071 or 29072 or 29073,
+        (21, CombatRequest.Offense) => action == 41433,
+        (32, CombatRequest.Defense) => action == 29095,
+        (37, CombatRequest.Offense) => action is 29103 or 29104 or 29108 or 29109 or 29110 or 41442,
+        (24, CombatRequest.Offense) => action == 41499,
+        (24, CombatRequest.Support) => action is 29224 or 29225 or 29227,
+        (28, CombatRequest.Support) => action is 29232 or 29234 or 29236,
+        (33, CombatRequest.Offense) => action is 29248 or 29253 or 41508,
+        (33, CombatRequest.Support) => action is 29243 or 29247 or 29254,
+        (40, CombatRequest.Offense) => action == 41658,
+        (40, CombatRequest.Mechanic) => action == 29257,
+        (40, CombatRequest.Support) => action is 29260 or 29264,
+        (20, CombatRequest.Offense) => action is 41448 or 29478,
+        (20, CombatRequest.Defense) => action is 29482 or 29483,
+        (22, CombatRequest.Offense) => action is 29492 or 29495 or 41450,
+        (30, CombatRequest.Offense) => action == 41452,
+        (30, CombatRequest.Mechanic) => action is 29504 or 29506 or 29510 or 29514 or 29707,
+        (34, CombatRequest.Offense) => action is 29529 or 29531 or 41454 or 41455 or 41577,
+        (39, CombatRequest.Offense) => action is 29543 or 29544 or 29548 or 29554 or 41456,
+        (41, CombatRequest.Offense) => action is 39167 or >= 39169 and <= 39182,
+        (41, CombatRequest.Defense) => action == 39186,
+        (23, CombatRequest.Mechanic) => action == 29394,
+        (38, CombatRequest.Offense) => action == 41472,
+        (38, CombatRequest.Mechanic) => action == 29470,
+        (25, CombatRequest.Offense) => action == 41480,
+        (25, CombatRequest.Defense) => action == 41481,
+        (27, CombatRequest.Offense) => action is 29668 or 41482 or 41484 or 41485,
+        (35, CombatRequest.Offense) => action is 41489 or 41490 or 41491 or 41495,
+        (35, CombatRequest.Defense) => action == 41493,
+        (42, CombatRequest.Mechanic) => action is 39209 or 39782,
+        _ => false
+    };
+
+    internal static bool Continues(uint start, Preset? preset, Feature? feature) => start switch
+    {
+        29081 => feature == Feature.PvPWarRendInitiation,
+        29123 or 41511 or 29128 => feature == Feature.PvPGnbGnashingInitiation,
+        29229 => preset == Preset.WHMPvP_Afflatus_Misery,
+        29244 or 29248 => preset == Preset.ASTPvP_Burst_Macrocosmos,
+        29491 => preset == Preset.DRGPvP_HighJump,
+        29511 => preset is Preset.NINPvP_ST_Dokumori or Preset.NINPvP_AoE_Dokumori,
+        29536 => feature == Feature.PvPSamOgiInitiation,
+        29549 => feature == Feature.PvPRprPlentifulInitiation,
+        41469 => preset == Preset.MCHPvP_BurstMode_Wildfire,
+        29414 => preset is Preset.MCHPvP_BurstMode_Drill or Preset.MCHPvP_BurstMode_BioBlaster
+            or Preset.MCHPvP_BurstMode_AirAnchor or Preset.MCHPvP_BurstMode_ChainSaw,
+        41494 or 29699 => feature == Feature.PvPRdmRiposteInitiation,
+        _ => false
+    };
+
+    internal static bool Matches(uint job, CombatRequest kind, uint action, System.Func<uint,uint> adjusted)
+    {
+        if (action is 0 or >= 1_000_000 || !Jobs.TryGetValue(job, out var families)) return false;
+        if (Earned(job, kind, action)) return true;
+        foreach (var family in families)
+            if (family.Kind == kind)
+                foreach (var root in family.Initiators)
+                    if (action == root || action == adjusted(root)) return true;
+        return job == 42 && kind == CombatRequest.Mechanic &&
+            (action == adjusted(39209) || action == adjusted(39782));
+    }
+
     internal sealed record Family(CombatRequest Kind, Preset[] Presets, Feature[] Features, uint[] Initiators);
     // These restored branches include direct cooldown/status checks rather than
     // ActionReady. Apply exclusions before entering them so damage can continue.

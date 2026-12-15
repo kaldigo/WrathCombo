@@ -105,6 +105,10 @@ internal static class BRDPvP
                         return OriginalHook(FinalFantasia);
                 }
 
+                if (PvPIntentRouting.Active && IsEnabled(Preset.BRDPvP_BlastArrow) &&
+                    LocalPlayer.HasStatus(Buffs.BlastArrowReady) && ActionReady(BlastArrow))
+                    return BlastArrow;
+
                 if (IsEnabled(Preset.BRDPvP_ApexArrow) && ActionReady(ApexArrow) && !LocalPlayer.HasStatus(Buffs.BlastArrowReady)) // Use on cd to keep up buff
                     return OriginalHook(ApexArrow);
 

@@ -134,11 +134,11 @@ internal static class ASTPvP
 
                 // Macrocosmos only with double gravity or on cooldown when double gravity is disabled
                 if (IsEnabled(Preset.ASTPvP_Burst_Macrocosmos) && IsOffCooldown(Macrocosmos) &&
-                    (ComboAction == DoubleGravity || !IsEnabled(Preset.ASTPvP_Burst_DoubleGravity)))
+                    (ComboTimer > 0 && ComboAction == DoubleGravity || !IsEnabled(Preset.ASTPvP_Burst_DoubleGravity)))
                     return Macrocosmos;
 
                 // Double Gravity
-                if (IsEnabled(Preset.ASTPvP_Burst_DoubleGravity) && ComboAction == Gravity && HasCharges(DoubleCast))
+                if (IsEnabled(Preset.ASTPvP_Burst_DoubleGravity) && ComboTimer > 0 && ComboAction == Gravity && HasCharges(DoubleCast))
                     return DoubleGravity;
 
                 // Gravity on cd
@@ -146,7 +146,7 @@ internal static class ASTPvP
                     return Gravity;
 
                 // Double Malefic logic to not leave gravity without a charge
-                if (IsEnabled(Preset.ASTPvP_Burst_DoubleMalefic) && ComboAction == Malefic &&
+                if (IsEnabled(Preset.ASTPvP_Burst_DoubleMalefic) && ComboTimer > 0 && ComboAction == Malefic &&
                     (GetRemainingCharges(DoubleCast) > 1 || GetCooldownRemainingTime(Gravity) > 7.5f) && CanWeave())
                     return DoubleMalefic;
                 
@@ -154,7 +154,7 @@ internal static class ASTPvP
                 {
                     IGameObject? healTarget = ASTPvP_BurstHealRetarget ? SimpleTarget.Stack.AllyToHealPVP : SimpleTarget.Stack.Allies;
                     
-                    if (ASTPvP_BurstHeal_DoubleCast && CanWeave() && ComboAction == AspectedBenefic && HasCharges(DoubleCast))
+                    if (ASTPvP_BurstHeal_DoubleCast && CanWeave() && ComboTimer > 0 && ComboAction == AspectedBenefic && HasCharges(DoubleCast))
                         return ASTPvP_BurstHealRetarget
                             ? OriginalHook(DoubleCast).Retarget(Malefic, SimpleTarget.Stack.AllyToHealPVP)
                             : OriginalHook(DoubleCast);
@@ -169,7 +169,7 @@ internal static class ASTPvP
             if(!PvpAllySelection.Active && PvPIntentRouting.Active && IsEnabled(Preset.ASTPvP_Burst_Heal))
             {
                 var ally=ASTPvP_BurstHealRetarget ? SimpleTarget.Stack.AllyToHealPVP : SimpleTarget.Stack.Allies;
-                if(ASTPvP_BurstHeal_DoubleCast && CanWeave() && ComboAction==AspectedBenefic && HasCharges(DoubleCast))
+                if(ASTPvP_BurstHeal_DoubleCast && CanWeave() && ComboTimer > 0 && ComboAction == AspectedBenefic && HasCharges(DoubleCast))
                 {
                     var recipient=PvPIntentRouting.HealingRecipient;
                     if(recipient is not null && recipient.CanUseOn(DoubleBenefic))return DoubleBenefic.Retarget(actionID,recipient);
@@ -215,14 +215,14 @@ internal static class ASTPvP
                 return actionID;
             if (PvpAllySelection.Active)
                 return TryTestingHealing(actionID, ASTPvP_Heal_DoubleCast, false, out uint healing) ? healing : All.Cease;
-            if(PvPIntentRouting.Enabled && ASTPvP_Heal_DoubleCast && CanWeave() && ComboAction==AspectedBenefic && HasCharges(DoubleCast))
+            if(PvPIntentRouting.Enabled && ASTPvP_Heal_DoubleCast && CanWeave() && ComboTimer > 0 && ComboAction == AspectedBenefic && HasCharges(DoubleCast))
             {
                 var recipient=PvPIntentRouting.HealingRecipient;
                 if(recipient is not null && recipient.CanUseOn(DoubleBenefic))return DoubleBenefic.Retarget(actionID,recipient);
                 return actionID;
             }
             
-            if (ASTPvP_Heal_DoubleCast && CanWeave() && ComboAction == AspectedBenefic && HasCharges(DoubleCast))
+            if (ASTPvP_Heal_DoubleCast && CanWeave() && ComboTimer > 0 && ComboAction == AspectedBenefic && HasCharges(DoubleCast))
                 return ASTPvP_Heal_Retarget
                 ? OriginalHook(DoubleCast).Retarget(AspectedBenefic, SimpleTarget.Stack.AllyToHealPVP)
                 : OriginalHook(DoubleCast);
@@ -236,7 +236,7 @@ internal static class ASTPvP
     private static bool TryTestingHealing(uint input, bool doubleCast, bool threshold, out uint result)
     {
         result = 0;
-        if (doubleCast && CustomComboFunctions.CanWeave() && CustomComboFunctions.ComboAction == AspectedBenefic && CustomComboFunctions.HasCharges(DoubleCast))
+        if (doubleCast && CustomComboFunctions.CanWeave() && CustomComboFunctions.ComboTimer > 0 && CustomComboFunctions.ComboAction == AspectedBenefic && CustomComboFunctions.HasCharges(DoubleCast))
         {
             var retained = PvPIntentRouting.HealingRecipient;
             var recipient = retained is null ? null : PvpAllySelection.Resolve(DoubleBenefic, retained: retained.GameObjectId);

@@ -125,6 +125,8 @@ internal abstract partial class CustomCombo : CustomComboFunctions
         }
         resultingActionID = BLU.ReviewCapabilities(actionID, resultingActionID, Preset);
         if (damageInput) resultingActionID = BLU.ReviewTestingPreparation(actionID, resultingActionID);
+        // An unrelated provider returning its input has declined the button.
+        if (Engine.PvPIntentRouting.Active && resultingActionID == actionID) return false;
         resultingActionID = Engine.ActionRoutes.Filter(Engine.PvPIntentRouting.Filter(resultingActionID));
         mudraScope?.Complete(resultingActionID);
         if (resultingActionID != actionID) resultingActionID = Engine.HealingGroundSelection.Select(actionID, resultingActionID);
