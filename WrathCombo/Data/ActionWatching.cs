@@ -717,6 +717,9 @@ public static class ActionWatching
             raiseQueue.Matches((uint)actionType, actionId, targetId, Environment.TickCount64);
         ulong raisePatient = replayRaise ? queuedRaisePatient : Engine.IncomingRaise.DispatchPatient;
         uint dispatchedAction = 0;
+        NIN.MudraProposal? mudra = null;
+        bool? adaptiveMode = null;
+        uint previousQueue = actionManager->ActionQueued ? actionManager->QueuedActionId : 0;
         bool strictDecision = false, submitted = false, trackedPress = false;
         try
         {
@@ -745,8 +748,8 @@ public static class ActionWatching
                         raisePatient = Engine.SelectionRuntime.PressedRaisePatient(replacedWith);
                     trackedPress = true;
                     strictDecision = testingRecipient is not null;
-                    Engine.PveIntentRouting.Press(actionId, replacedWith);
-                    NIN.PressTestingMudra(actionId, replacedWith);
+                    adaptiveMode = Engine.PveIntentRouting.CaptureMode(actionId);
+                    mudra = NIN.CaptureMudra(actionId, replacedWith);
                 }
                 if (Engine.SelectionRuntime.Automatic && raisePatient == 0 &&
                     Engine.IncomingRaise.IsRaise(actionId) && replacedWith == RoleActions.Magic.Swiftcast)
@@ -953,6 +956,13 @@ public static class ActionWatching
                 (actionManager->QueuedActionId == actionId || actionManager->QueuedActionId == dispatchedAction) &&
                 (!strictDecision || actionManager->QueuedTargetId.Id == targetId);
             bool accepted = submitted || matchingQueue;
+            // A rejected repeat can still see the original matching queue.
+            if (trackedPress && dispatchedAction != 0 && (submitted ||
+                matchingQueue && previousQueue != actionManager->QueuedActionId))
+            {
+                Engine.PveIntentRouting.SubmitMode(adaptiveMode, dispatchedAction);
+                NIN.SubmitMudra(mudra, dispatchedAction);
+            }
             Engine.NativeExecution.ObserveResult(accepted);
             if (accepted && !Engine.SelectionRuntime.Automatic && !Engine.AutomationOwnership.ExternalAction && mode == ActionManager.UseActionMode.None)
                 Engine.ExecutionSafety.ManualInput(matchingQueue);
@@ -988,8 +998,6 @@ public static class ActionWatching
             if (trackedPress && !accepted)
             {
                 Engine.SelectionRuntime.RejectPress();
-                Engine.PveIntentRouting.RejectPress(actionId);
-                NIN.RejectTestingMudra();
             }
             Service.ActionReplacer.EnableActionReplacingIfRequired();
         }

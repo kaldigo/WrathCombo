@@ -64,19 +64,19 @@ internal static class PveIntentRouting
     private sealed class Scope(Action exit) : IDisposable { public void Dispose() => exit(); }
     internal static bool? Matches(uint input, CustomActionType type) => active && input == FullRotation
         ? type == (area ? CustomActionType.AoEDPS : CustomActionType.SingleTargetDPS) : null;
-    internal static void Press(uint input, uint action)
+    internal static bool? CaptureMode(uint input) => input == FullRotation && !InPvP() ? previewArea : null;
+    internal static void SubmitMode(bool? mode, uint action)
     {
+        if (mode is not { } selected) return;
         Context();
-        if (input == FullRotation && !InPvP()) pending = (action, previewArea, Environment.TickCount64);
-    }
-    internal static void RejectPress(uint input)
-    {
-        if (input == FullRotation) pending = default;
+        pending = (action, selected, Environment.TickCount64);
     }
     internal static void Confirm(uint action)
     {
         Context();
-        if (pending.Action != action || Environment.TickCount64 - pending.At is < 0 or > 3000) return;
+        if (Environment.TickCount64 - pending.At is < 0 or > 3000) return;
+        if (pending.Action != action && !(Options.Job == 30 && NIN.MudraSigns.Contains(action) &&
+            NIN.MudraToBase(pending.Action) == NIN.MudraToBase(action))) return;
         choice.Confirm(pending.Area); pending = default;
     }
 }

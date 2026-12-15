@@ -159,7 +159,7 @@ namespace WrathCombo.Combos.PvE
     static class GNB{internal const uint DemonSlice=16141,LightningShot=16143,KeenEdge=16137;}
     static class RoleActions{internal static class Tank{internal const uint Provoke=7533;}}
     static class WHM{internal const uint Holy=139;}static class SCH{internal const uint ArtOfWar=16539;}static class AST{internal const uint Gravity=3615;}static class SGE{internal const uint Dyskrasia=24297;}
-    static class MNK{internal const uint ArmOfTheDestroyer=62;}static class DRG{internal const uint DoomSpike=86;}static class NIN{internal const uint DeathBlossom=2254;internal static bool InMudra=>false;}
+    static class MNK{internal const uint ArmOfTheDestroyer=62;}static class DRG{internal const uint DoomSpike=86;}static class NIN{internal const uint DeathBlossom=2254;internal static bool InMudra=>false;internal static readonly uint[] MudraSigns=[];internal static uint MudraToBase(uint action)=>0;}
     static class SAM{internal const uint Fuga=7483;}static class RPR{internal const uint SpinningScythe=24376;}static class VPR{internal const uint SteelMaw=34614;}
     static class BRD{internal const uint QuickNock=106;}static class MCH{internal const uint SpreadShot=2870;}static class DNC{internal const uint Windmill=15993;}
     static class BLM{internal const uint Fire2=147;}static class SMN{internal const uint Outburst=16511;}static class RDM{internal const uint Scatter=7509;}static class PCT{internal const uint FireIIinRed=34656;}
