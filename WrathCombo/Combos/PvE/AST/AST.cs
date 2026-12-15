@@ -373,7 +373,7 @@ internal partial class AST : Healer
             #region Variables
             bool cardPooling = IsEnabled(Preset.AST_AOE_CardPool);
             bool lordPooling = IsEnabled(Preset.AST_AOE_LordPool);
-            int divHPThreshold = AST_ST_DPS_DivinationSubOption == 1 || !InBossEncounter() ? AST_ST_DPS_DivinationOption : 0;
+            int divHPThreshold = AST_AOE_DivinationSubOption == 1 || !InBossEncounter() ? AST_AOE_DivinationOption : 0;
             #endregion
 
             #region Special Content

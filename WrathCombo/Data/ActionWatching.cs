@@ -396,7 +396,7 @@ public static class ActionWatching
                 {
                     lastTestingConfirmation = (casterEntityId, header->GlobalSequence);
                     if (Engine.ExperimentalSelection.ActiveDrg || Engine.ExperimentalSelection.ActiveSage) WrathOpener.CurrentOpener?.ProgressOpener(actionId);
-                    Engine.SelectionRuntime.Confirm(actionId, ActionSheet.TryGetValue(actionId, out var confirmedRow) && confirmedRow.ActionCategory.Value.RowId is 2 or 3, targets.Select(target => target.id).ToArray());
+                    Engine.SelectionRuntime.Confirm(actionId, ActionSheet.TryGetValue(actionId, out var confirmedRow) && confirmedRow.ActionCategory.Value.RowId is 2 or 3, targets.Select(target => target.id).ToArray(), header->SourceSequence);
                 }
                 Engine.PvPIntentRouting.ConfirmRecipient(actionId,numTargets>0 ? targetEntityIds[0].Id : 0);
             }
@@ -483,6 +483,7 @@ public static class ActionWatching
     /// <summary> Handles logic when an action is sent. </summary>
     private unsafe static void SendActionDetour(ulong targetObjectId, ActionType actionType, uint actionId, ushort sequence, long a5, long a6, long a7, long a8, long a9)
     {
+        if (actionType == ActionType.Action) Engine.SelectionRuntime.ObserveSend(actionId, sequence);
         Engine.TestingApi.ObserveNormalSend(actionId);
         AccordDiagnostics.DiagnosticLog.Event("Native.Send", () => new { Action = actionId, Type = actionType.ToString(), Target = targetObjectId, SourceSequence = sequence });
         Engine.TestingApi.Observe("Send:" + actionType, 0, actionId, targetObjectId);
@@ -717,9 +718,11 @@ public static class ActionWatching
             raiseQueue.Matches((uint)actionType, actionId, targetId, Environment.TickCount64);
         ulong raisePatient = replayRaise ? queuedRaisePatient : Engine.IncomingRaise.DispatchPatient;
         uint dispatchedAction = 0;
+        Engine.Selection.SelectionDecision? attempt = null;
         NIN.MudraProposal? mudra = null;
         bool? adaptiveMode = null;
         uint previousQueue = actionManager->ActionQueued ? actionManager->QueuedActionId : 0;
+        ulong previousQueueTarget = actionManager->QueuedTargetId.Id;
         bool strictDecision = false, submitted = false, trackedPress = false;
         try
         {
@@ -742,10 +745,10 @@ public static class ActionWatching
                 if (mode != ActionManager.UseActionMode.Queue)
                 {
                     Engine.IntentRouting.ObserveInput(actionId, replacedWith);
-                    if (!Engine.SelectionRuntime.Press(actionId, replacedWith, out testingRecipient, out testingGround))
-                    { Engine.SelectionRuntime.RejectPress(); return AccordDiagnostics.DiagnosticLog.Reject("Native press not submitted"); }
+                    if (!Engine.SelectionRuntime.Press(actionId, replacedWith, out testingRecipient, out testingGround, out attempt))
+                        return AccordDiagnostics.DiagnosticLog.Reject("Native press not submitted");
                     if (raisePatient == 0 && Engine.SelectionRuntime.Automatic && testingRecipient != null)
-                        raisePatient = Engine.SelectionRuntime.PressedRaisePatient(replacedWith);
+                        raisePatient = Engine.SelectionRuntime.PressedRaisePatient(replacedWith, attempt);
                     trackedPress = true;
                     strictDecision = testingRecipient is not null;
                     adaptiveMode = Engine.PveIntentRouting.CaptureMode(actionId);
@@ -956,6 +959,11 @@ public static class ActionWatching
                 (actionManager->QueuedActionId == actionId || actionManager->QueuedActionId == dispatchedAction) &&
                 (!strictDecision || actionManager->QueuedTargetId.Id == targetId);
             bool accepted = submitted || matchingQueue;
+            if (mode == ActionManager.UseActionMode.Queue)
+                Engine.SelectionRuntime.QueueSent(selectionPress);
+            else if (trackedPress && dispatchedAction != 0)
+                Engine.SelectionRuntime.Submit(attempt, dispatchedAction, selectionPress, submitted,
+                    matchingQueue && (previousQueue != actionManager->QueuedActionId || previousQueueTarget != actionManager->QueuedTargetId.Id));
             // A rejected repeat can still see the original matching queue.
             if (trackedPress && dispatchedAction != 0 && (submitted ||
                 matchingQueue && previousQueue != actionManager->QueuedActionId))
@@ -968,6 +976,8 @@ public static class ActionWatching
                 Engine.ExecutionSafety.ManualInput(matchingQueue);
             Engine.NativeExecution.Invalidate();
             AccordDiagnostics.DiagnosticLog.Event("Native.Result", () => new { Action = actionId, Target = targetId, Strict = strictDecision, Submitted = submitted, Accepted = accepted, Tracked = trackedPress,
+                Resolved = dispatchedAction, Sent = selectionPress.SentAction, SourceSequence = selectionPress.Source,
+                ComboAction = actionManager->Combo.Action, ComboTimer = actionManager->Combo.Timer,
                 Queued = actionManager->ActionQueued, QueueAction = actionManager->QueuedActionId, QueueTarget = actionManager->QueuedTargetId.Id });
             if (!accepted && Engine.SelectionRuntime.Automatic && AccordDiagnostics.DiagnosticLog.Active)
                 AccordDiagnostics.DiagnosticLog.Event("Native.AutomaticBlock", () => new {
@@ -994,10 +1004,6 @@ public static class ActionWatching
                 Engine.NativeExecution.Submission(dispatchedAction, targetId, accepted);
                 try { Engine.SelectionRuntime.FollowAcceptedEnemy(dispatchedAction, targetId); }
                 catch (Exception ex) { Svc.Log.Error(ex, "Could not update the visible enemy after automatic action"); }
-            }
-            if (trackedPress && !accepted)
-            {
-                Engine.SelectionRuntime.RejectPress();
             }
             Service.ActionReplacer.EnableActionReplacingIfRequired();
         }

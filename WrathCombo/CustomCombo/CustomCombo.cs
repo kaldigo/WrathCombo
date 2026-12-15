@@ -104,18 +104,27 @@ internal abstract partial class CustomCombo : CustomComboFunctions
         using var enemyScope = Engine.SelectionRuntime.EnterEnemyEvaluation(actionID);
         using var mudraScope = NIN.BeginTestingMudra(actionID);
         if (Engine.ExperimentalSelection.ActiveMachinist) MCH.BeginTestingSelection();
+        // Providers are enumerated for every input, including unrelated native
+        // actions. Only the matching rotation may spend its reserved action.
+        bool damageInput = !Svc.ClientState.IsPvP && Engine.RotationInput.Matches(actionID, Preset, healing: false);
         RDM.ProtectMeleeSequence(actionID, Preset);
-        uint resultingActionID = Engine.ActionRoutes.Filter(RDM.TrySupportRaise(actionID, Preset, out var selection) || RDM.TrySelfHealing(actionID, Preset, out selection) || Engine.PreparedCast.Continue(actionID, Preset, out selection) || SMN.TryContinuePreparation(actionID, Preset, out selection) || Engine.HealerSelection.TrySelect(actionID, Preset, out selection) || SGE.TryTestingSelection(actionID, Preset, out selection) || RDM.TryTestingSelection(actionID, Preset, out selection) || DNC.TryTestingDance(actionID, Preset, out selection) ? selection : Invoke(actionID));
+        uint resultingActionID = Engine.ActionRoutes.Filter(RDM.TrySupportRaise(actionID, Preset, out var selection) || RDM.TrySelfHealing(actionID, Preset, out selection) || damageInput && (Engine.PreparedCast.Continue(actionID, Preset, out selection) || SMN.TryContinuePreparation(actionID, Preset, out selection)) || Engine.HealerSelection.TrySelect(actionID, Preset, out selection) || SGE.TryTestingSelection(actionID, Preset, out selection) || RDM.TryTestingSelection(actionID, Preset, out selection) || DNC.TryTestingDance(actionID, Preset, out selection) ? selection : Invoke(actionID));
         Engine.TestingApi.Observe("Provider.Result:" + Preset, actionID, resultingActionID);
-        resultingActionID = PCT.BindSwiftcast(actionID, resultingActionID, Preset);
-        resultingActionID = RDM.BindSwiftcast(actionID, resultingActionID, Preset);
-        resultingActionID = BLM.ReviewTestingCast(actionID, resultingActionID, Preset);
-        resultingActionID = BLM.BindInstant(actionID, resultingActionID, Preset);
+        if (damageInput)
+        {
+            resultingActionID = PCT.BindSwiftcast(actionID, resultingActionID, Preset);
+            resultingActionID = RDM.BindSwiftcast(actionID, resultingActionID, Preset);
+            resultingActionID = BLM.ReviewTestingCast(actionID, resultingActionID, Preset);
+            resultingActionID = BLM.BindInstant(actionID, resultingActionID, Preset);
+        }
         resultingActionID = Engine.ExecutionSafety.Review(actionID, resultingActionID, Preset);
-        resultingActionID = MCH.ReviewTestingPreparation(actionID, resultingActionID);
-        resultingActionID = DRG.ReviewPreparation(actionID, resultingActionID, Preset);
+        if (damageInput)
+        {
+            resultingActionID = MCH.ReviewTestingPreparation(actionID, resultingActionID);
+            resultingActionID = DRG.ReviewPreparation(actionID, resultingActionID, Preset);
+        }
         resultingActionID = BLU.ReviewCapabilities(actionID, resultingActionID, Preset);
-        resultingActionID = BLU.ReviewTestingPreparation(actionID, resultingActionID);
+        if (damageInput) resultingActionID = BLU.ReviewTestingPreparation(actionID, resultingActionID);
         resultingActionID = Engine.ActionRoutes.Filter(Engine.PvPIntentRouting.Filter(resultingActionID));
         mudraScope?.Complete(resultingActionID);
         if (resultingActionID != actionID) resultingActionID = Engine.HealingGroundSelection.Select(actionID, resultingActionID);

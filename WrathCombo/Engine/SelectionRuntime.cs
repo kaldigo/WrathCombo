@@ -93,28 +93,37 @@ internal static class SelectionRuntime
         !(Player.Job == ECommons.ExcelServices.Job.NIN && Combos.PvE.NIN.InMudra);
 
     internal static bool HandlingPress => pressDepth != 0;
-    private sealed class PressScope : IDisposable
+    [ThreadStatic] private static PressScope? currentPress;
+    internal static void ObserveSend(uint action, ushort source)
     {
+        if (currentPress is { } press) { press.SentAction = action; press.Source = source; }
+    }
+    internal sealed class PressScope : IDisposable
+    {
+        private readonly PressScope? parent = currentPress;
+        internal uint SentAction;
+        internal ushort Source;
         private readonly bool previous;
         internal PressScope(bool refresh)
         {
+            currentPress = this;
             previous = refreshOnPress;
             refreshOnPress = refresh;
             pressDepth++;
         }
         public void Dispose()
         {
+            currentPress = parent;
             refreshOnPress = previous;
             pressDepth--;
         }
     }
-    internal static IDisposable BeginPress(bool queued, uint input = 0) => new PressScope(!queued && (PvPIntentRouting.Enabled || ExperimentalSelection.ActiveHealer || ExperimentalSelection.ActivePreparedAction || ExperimentalSelection.ActiveNinja || ExperimentalSelection.ActiveDrg || ExperimentalSelection.ActiveTargets || input == PveIntentRouting.FullRotation));
+    internal static PressScope BeginPress(bool queued, uint input = 0) => new PressScope(!queued && (PvPIntentRouting.Enabled || ExperimentalSelection.ActiveHealer || ExperimentalSelection.ActivePreparedAction || ExperimentalSelection.ActiveNinja || ExperimentalSelection.ActiveDrg || ExperimentalSelection.ActiveTargets || input == PveIntentRouting.FullRotation));
     internal static bool ConsumePressRefresh() { bool refresh = refreshOnPress; refreshOnPress = false; return refresh; }
     private static readonly Dictionary<uint, SelectionDecision> previews = new();
     private static readonly PreparationSequence sequence = new();
     private static SelectionDecision? automaticDecision;
     private static uint automaticInput;
-    private static SelectionDecision? pendingConfirmation;
     private static uint plannedGcd;
     internal static uint PlannedGcd => plannedGcd;
     internal static void Plan(uint input, uint action)
@@ -137,9 +146,9 @@ internal static class SelectionRuntime
         bool leftCombat = wasInCombat && !inCombat;
         wasInCombat = inCombat;
         if (value == context && !leftCombat) return;
-        context = value; generation++; previews.Clear(); sequence.Reset(); Prevention.Reset(); PendingHealth.Reset(); pendingConfirmation = null; automaticDecision = null; plannedGcd = 0;
+        context = value; generation++; previews.Clear(); sequence.Reset(); Prevention.Reset(); PendingHealth.Reset(); automaticDecision = null; plannedGcd = 0;
     }
-    internal static void Reset() { plannedGcd = 0; generation++; previews.Clear(); sequence.Reset(); automaticDecision = null; Prevention.Reset(); PendingHealth.Reset(); pendingConfirmation = null; }
+    internal static void Reset() { plannedGcd = 0; generation++; previews.Clear(); sequence.Reset(); automaticDecision = null; Prevention.Reset(); PendingHealth.Reset(); }
     internal static SelectionDecision? Commitment => sequence.Current(Environment.TickCount64, Generation);
     internal static SelectionDecision? Preview(uint input) => previews.GetValueOrDefault(input);
     internal static void Tick()
@@ -150,7 +159,7 @@ internal static class SelectionRuntime
         if (encounterGeneration != BossForecastProvider.Generation)
         {
             encounterGeneration = BossForecastProvider.Generation;
-            if (Commitment?.PreventionEvent > 0 || pendingConfirmation?.PreventionEvent > 0) sequence.Reset();
+            if (Commitment?.PreventionEvent > 0 || sequence.HasPendingPrevention) sequence.Reset();
             Prevention.Reset();
         }
         using var openerRoute = new WrathFork.Contract.ActionRouteContext(ActionRoutes.For(Combos.PvE.All.SingleTargetDPS));
@@ -178,7 +187,6 @@ internal static class SelectionRuntime
         }
     }
     internal static void BeginPreview(uint input) { UpdateContext(); plannedGcd = 0; previews.Remove(input); if (automatic) automaticDecision = null; }
-    internal static void RejectPress() { sequence.CancelPress(); pendingConfirmation = null; }
     internal static void Interrupt(uint action, bool releaseOnly = false)
     {
         NativeExecution.Invalidate();
@@ -186,7 +194,7 @@ internal static class SelectionRuntime
         // A native release inside the slidecast window is not proof of failure.
         // Keep the effect confirmation long enough for a successful slidecast;
         // it does not hold readiness or prevent another selection.
-        if (!releaseOnly) { sequence.CancelPress(); pendingConfirmation = null; }
+        if (!releaseOnly) sequence.Interrupt(action);
         // A real preparation buff can still be used after a cancelled follow-up.
         // Do not discard it or change the saved runner preference; re-evaluate now.
         previews.Clear(); automaticDecision = null;
@@ -201,8 +209,8 @@ internal static class SelectionRuntime
     internal static IBattleChara? AutomaticRecipient(uint action) => automaticDecision is { } decision &&
         decision.Action == action && decision.Generation == Generation && Environment.TickCount64 - decision.ObservedAt is >= 0 and < 500
         ? decision.Preparation != 0 ? Player.Object : Svc.Objects.SearchById(decision.Recipient) as IBattleChara : null;
-    internal static ulong PressedRaisePatient(uint action) =>
-        pendingConfirmation is { } decision && decision.Action == action && IncomingRaise.IsRaise(decision.PlannedGcd)
+    internal static ulong PressedRaisePatient(uint action, SelectionDecision? attempt) =>
+        attempt is { } decision && decision.Action == action && IncomingRaise.IsRaise(decision.PlannedGcd)
             ? decision.Recipient : 0;
     internal static bool MaySwitchVisibleTarget(IGameObject target, bool legacy)
     {
@@ -276,9 +284,10 @@ internal static class SelectionRuntime
         return submitted;
     }
 
-    internal static unsafe bool Press(uint input, uint result, out ulong? boundRecipient, out System.Numerics.Vector3? boundGround)
+    internal static unsafe bool Press(uint input, uint result, out ulong? boundRecipient, out System.Numerics.Vector3? boundGround, out SelectionDecision? attempt)
     {
         AccordDiagnostics.DiagnosticLog.Event("Decision.Press", () => new { Input = input, Result = result, Automatic = automatic, Preview = previews.GetValueOrDefault(input), AutomaticDecision = automaticDecision });
+        attempt = null;
         boundRecipient = null;
         boundGround = null;
         if (!PvPIntentRouting.Enabled && !ExperimentalSelection.ActiveHealer && !ExperimentalSelection.ActivePreparedAction && !ExperimentalSelection.ActiveDrg && !ExperimentalSelection.ActiveTargets) return true;
@@ -288,15 +297,14 @@ internal static class SelectionRuntime
         var decision = automatic && RotationBehaviour.CheckedAction == result && automaticDecision?.Action == result
             ? automaticDecision
             : previews.GetValueOrDefault(input) ?? (automatic && automaticDecision?.Action == result ? automaticDecision : null);
-        if (decision is null || decision.Action != result) { sequence.CancelPress(); return true; }
+        if (decision is null || decision.Action != result) { return true; }
         if (!decision.ManualDamage && decision.EvaluatedEnemy is { } evaluated && SelectEnemy(result, fixedRecipient: evaluated, execution: true).Recipient != evaluated)
-        { sequence.CancelPress(); return AccordDiagnostics.DiagnosticLog.Reject("Decision press validation failed"); }
+        { return AccordDiagnostics.DiagnosticLog.Reject("Decision press validation failed"); }
         if (decision.GroundPosition is { } position)
         {
             if (decision.Generation != Generation || Environment.TickCount64 - decision.ObservedAt >= 500 ||
                 !ActionRoutes.Allowed(result) || !HealingGroundSelection.StillValid(result, position)) return AccordDiagnostics.DiagnosticLog.Reject("Decision press validation failed");
-            sequence.CancelPress();
-            pendingConfirmation = decision;
+            attempt = decision;
             boundRecipient = decision.Recipient;
             boundGround = position;
             return true;
@@ -304,36 +312,43 @@ internal static class SelectionRuntime
         var recipient = Svc.Objects.SearchById(decision.Recipient);
         if (decision.EncounterHeal && (recipient is not IBattleChara patient ||
             !OccultEventTargets.PatientStillEligible(result, patient)))
-        { sequence.CancelPress(); return AccordDiagnostics.DiagnosticLog.Reject("Encounter heal recipient or party priority changed"); }
+        { return AccordDiagnostics.DiagnosticLog.Reject("Encounter heal recipient or party priority changed"); }
         uint validateAction = decision.Preparation != 0 ? decision.PlannedGcd : decision.Action;
         if (decision.Generation != Generation || Environment.TickCount64 - decision.ObservedAt >= 500 || recipient is null ||
             !recipient.IsTargetable || !TargetLifeAllowed(validateAction, recipient) || !ActionRoutes.Allowed(validateAction) || !ActionRoutes.Allowed(decision.Action) ||
             Svc.ClientState.IsPvP && recipient.IsHostile() && !PvpTargetEligibility.CanDamage(validateAction, recipient) ||
             !ActionManager.CanUseActionOnTarget(validateAction, recipient.Struct()) || !decision.ManualDamage && !InActionRange(validateAction, recipient))
-        { sequence.CancelPress(); return AccordDiagnostics.DiagnosticLog.Reject("Decision press validation failed"); }
-        if (decision.Preparation != 0 || decision.CompletionAction != 0) sequence.Press(decision);
-        else sequence.CancelPress();
-        pendingConfirmation = decision;
+        { return AccordDiagnostics.DiagnosticLog.Reject("Decision press validation failed"); }
+        attempt = decision;
         boundRecipient = decision.Preparation != 0 ? Player.Object!.GameObjectId : decision.Recipient;
         return true;
     }
-    internal static void Confirm(uint action, bool consumesPreparation, IReadOnlyCollection<ulong>? recipients = null)
+    internal static void QueueSent(PressScope press)
+    {
+        if (press.SentAction != 0) sequence.QueueSent(press.SentAction, press.Source);
+    }
+
+    internal static void Submit(SelectionDecision? attempt, uint action, PressScope press, bool submitted, bool newlyQueued)
+    {
+        if (press.SentAction != 0 && press.SentAction != action) attempt = null;
+        if (attempt == null && !newlyQueued) return;
+        sequence.Submit(attempt, action, Environment.TickCount64, Generation, press.Source,
+            submitted || press.SentAction == action, newlyQueued);
+    }
+
+    internal static void Confirm(uint action, bool consumesPreparation, IReadOnlyCollection<ulong>? recipients, ushort source)
     {
         NativeExecution.Completed(action);
         AccordDiagnostics.DiagnosticLog.Event("Execution.Completed", () => new { Action = action, Recipients = recipients });
-        AccordDiagnostics.DiagnosticLog.Event("Decision.Confirm", () => new { Action = action, consumesPreparation, Recipients = recipients, Pending = pendingConfirmation, Commitment });
         if (!ExperimentalSelection.ActiveHealer && !ExperimentalSelection.ActivePreparedAction && !ExperimentalSelection.ActiveDrg) return;
-        var expected = pendingConfirmation?.Action == action ? pendingConfirmation : Commitment?.PlannedGcd == action ? Commitment : null;
-        bool confirmedRecipient = expected is null || expected.GroundPosition is not null || expected.Preparation == action || expected.Recipient == Player.Object?.GameObjectId ||
-            recipients is null || recipients.Contains(expected.Recipient);
-        sequence.Confirm(action, Environment.TickCount64, Generation, consumesPreparation, confirmedRecipient);
-        if (!confirmedRecipient) { pendingConfirmation = null; return; }
-        if (pendingConfirmation is { } pending && pending.Action == action && pending.Generation == generation && Environment.TickCount64 - pending.ObservedAt < 3000)
+        var confirmed = sequence.Confirm(action, Environment.TickCount64, Generation, consumesPreparation,
+            source: source, self: Player.Object?.GameObjectId ?? 0, recipients: recipients);
+        AccordDiagnostics.DiagnosticLog.Event("Decision.Confirm", () => new { Action = action, SourceSequence = source, consumesPreparation, Recipients = recipients, Pending = confirmed, Commitment });
+        if (confirmed is { } pending)
         {
             if (pending.Preparation == action && pending.Purpose == PreventionPurpose.Enhancement)
                 Prevention.Confirm(pending.PreventionEvent, PreventionPurpose.Enhancement);
             if (pending.Preparation == 0 && pending.CompletionAction == 0) Prevention.Confirm(pending.PreventionEvent, pending.Purpose);
-            pendingConfirmation = null;
         }
     }
     internal static unsafe uint RetargetEnemy(uint input, uint action, bool damageRotation)

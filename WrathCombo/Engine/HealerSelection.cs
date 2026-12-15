@@ -64,8 +64,9 @@ internal static partial class HealerSelection
         using var timing = AccordDiagnostics.PerformanceTimings.Measure(AccordDiagnostics.TimedPath.HealerSelection);
         if (preset == Preset.ALL_Healer_Raise && input == RaiseSpell)
         { action = Raise(input)?.Action ?? All.Cease; return true; }
-        bool damageInput = IsHealingDamageInput(input, preset);
-        bool mayHeal = preset.Attributes().AutoAction is { IsHeal: true } || damageInput && ExperimentalSelection.EffectiveHealing;
+        bool damageInput = RotationInput.Matches(input, preset, healing: false);
+        bool healInput = RotationInput.Matches(input, preset, healing: true);
+        bool mayHeal = healInput || damageInput && ExperimentalSelection.EffectiveHealing;
         if (mayHeal && UrgentRecovery(input, !damageInput || ExperimentalSelection.EffectiveHealingGcds) is { } urgent)
         { action = urgent.Action; return true; }
         if (damageInput && SelectionRuntime.Commitment?.PlannedGcd == RaiseSpell && Continuation(input) is { } raising)

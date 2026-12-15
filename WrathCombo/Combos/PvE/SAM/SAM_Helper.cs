@@ -542,7 +542,7 @@ internal partial class SAM
                     return Oka;
 
                 if (ActionLearned(Mangetsu) &&
-                    LocalPlayer.HasStatus(Buffs.Fuka) &&
+                    (!useOka || !ActionLearned(Oka) || LocalPlayer.HasStatus(Buffs.Fuka)) &&
                     (!HasGetsu || !LocalPlayer.HasStatus(Buffs.Fugetsu) || !useOka || !ActionLearned(Oka) ||
                      SenCount is 2 or 3 && refreshFugetsu))
                     return Mangetsu;

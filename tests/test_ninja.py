@@ -14,7 +14,7 @@ class NinjaTests(unittest.TestCase):
         routing = (root / "Engine/PveIntentRouting.cs").read_text()
         adaptive = (root / "Engine/Selection/AdaptiveDamage.cs").read_text().split("namespace WrathCombo.Engine.Selection;")[1]
         hook = (root / "Data/ActionWatching.cs").read_text()
-        submit = hook[hook.index("            if (trackedPress && dispatchedAction"):hook.index("            Engine.NativeExecution.ObserveResult(accepted);")]
+        submit = hook[hook.index("            if (trackedPress && dispatchedAction != 0 && (submitted"):hook.index("            Engine.NativeExecution.ObserveResult(accepted);")]
 
         def part(start, end):
             return helper[helper.index(start):helper.index(end, helper.index(start))]

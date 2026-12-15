@@ -23,7 +23,7 @@ class PartyRecoveryRoutingTests(unittest.TestCase):
         sage = (root/'WrathCombo/Combos/PvE/SGE/SGE_Selection.cs').read_text(encoding='utf-8-sig')
         common_method = method(common, '    internal static unsafe SelectionDecision? Recovery(')
         sage_method = method(sage, '    internal static bool TryTestingSelection(')
-        classifier = method((root/'WrathCombo/Engine/HealerSelection.DamageInput.cs').read_text(), '    private static bool IsHealingDamageInput(')
+        classifier = method((root/'WrathCombo/Engine/RotationInput.cs').read_text(), '    internal static bool Matches(')
         # The existing emergency dispatch must remain ahead of either recovery selector.
         self.assertLess(common.index('UrgentRecovery(input,'), common.index('if (Recovery(input,'))
         self.assertLess(sage_method.index('UrgentRecovery(input,'), sage_method.index('HealerPartyNeeds.UseArea'))
@@ -65,6 +65,7 @@ static class SelectionRuntime {
 }
 static class ActionRoutes {public static bool Allowed(uint a)=>true;}
 enum CustomActionType {SingleTargetHeals,AoEHeals,SingleTargetDPS,AoEDPS}
+static class PveIntentRouting {public static bool? Matches(uint id,CustomActionType t)=>null;}
 static class CustomActionHelper {public static bool OneButtonRotationChecker(uint a,CustomActionType t,params uint[] ids)=>a==1||a==1000016;public static bool CustomActionEnabled(CustomActionType type)=>CustomEnabled;public static CustomActionType GetTypeByAttribute(AutoAction a)=>CustomActionType.SingleTargetDPS;}
 record AutoAction(bool IsHeal);
 record ReplaceSkill(List<uint> ActionIDs);
@@ -82,7 +83,7 @@ class HealerSelection {
  }
 COMMON
 CLASSIFIER
- public static bool DamageInput(uint i,Preset p)=>IsHealingDamageInput(i,p);
+ public static bool DamageInput(uint i,Preset p)=>Matches(i,p,false);
 }
 class SGE {
  public const uint Diagnosis=24284,Prognosis=24286,Dosis=1,Dosis2=2,Dosis3=3,Dyskrasia=4,Dyskrasia2=5,Pneuma=24318;

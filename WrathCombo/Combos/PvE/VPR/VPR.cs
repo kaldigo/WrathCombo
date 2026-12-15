@@ -2,12 +2,37 @@ using Dalamud.Game.ClientState.JobGauge.Enums;
 using WrathCombo.Core;
 using WrathCombo.CustomComboNS;
 using WrathCombo.Native;
+using static WrathCombo.CustomComboNS.Functions.CustomComboFunctions;
 using static WrathCombo.Combos.PvE.VPR.Config;
 using WrathCombo.Extensions;
 namespace WrathCombo.Combos.PvE;
 
 internal partial class VPR : Melee
 {
+    // Follow the gauge even when pack size or the pressed button changes.
+    // Keep each chain's own continuation and weave permissions.
+    private static bool ContinueTwinblade(ref uint action, bool area, bool simple, bool weave)
+    {
+        bool den = weave
+            ? LocalPlayer.HasStatus(Buffs.FellhuntersVenom) || LocalPlayer.HasStatus(Buffs.FellskinsVenom)
+            : UsedVicepit || UsedHuntersDen || UsedSwiftskinsDen;
+        bool coil = weave
+            ? LocalPlayer.HasStatus(Buffs.HuntersVenom) || LocalPlayer.HasStatus(Buffs.SwiftskinsVenom)
+            : UsedVicewinder || UsedHuntersCoil || UsedSwiftskinsCoil;
+        if (!den && !coil) return false;
+        if (area != den)
+            simple = IsEnabled(den ? Preset.VPR_AoE_SimpleMode : Preset.VPR_ST_SimpleMode);
+        bool ignoreRange = den && !simple && VPR_AoE_VicepitComboRangeCheck == 1;
+        if (weave)
+            return UseViceTwinWeaves(ref action, den,
+                simple || IsEnabled(den ? Preset.VPR_AoE_VicepitWeaves : Preset.VPR_ST_VicewinderWeaves),
+                ignoreRange: ignoreRange);
+        if (!simple && !IsEnabled(den ? Preset.VPR_AoE_VicepitCombo : Preset.VPR_ST_VicewinderCombo)) return false;
+        if (den) return ActionLearned(Vicepit) && UseVicepitCombo(ref action, ignoreRange);
+        return UseVicewinderCombo(ref action, !simple && VPR_VicewinderBuffPrio,
+            simple || IsEnabled(Preset.VPR_ST_UncoiledFury) || IsEnabled(Preset.VPR_ST_RangedUptime));
+    }
+
     internal class VPR_ST_SimpleMode : CustomCombo
     {
         protected internal override Preset Preset => Preset.VPR_ST_SimpleMode;
@@ -23,7 +48,7 @@ internal partial class VPR : Melee
 
             uint SelectPlannedGcd(uint candidate)
             {
-                if (UseVicewinderCombo(ref candidate, preferRangedWhenOor: true))
+                if (ContinueTwinblade(ref candidate, area: false, simple: true, weave: false))
                     return candidate;
 
                 if (UseReawaken())
@@ -53,7 +78,7 @@ internal partial class VPR : Melee
                     return OriginalHook(SerpentsTail);
 
                 if (UsePoisedTwinWeaves(ref actionID) ||
-                    UseViceTwinWeaves(ref actionID, false, true))
+                    ContinueTwinblade(ref actionID, area: false, simple: true, weave: true))
                     return actionID;
 
                 if (UseSerpentsIre())
@@ -90,7 +115,7 @@ internal partial class VPR : Melee
 
             uint SelectPlannedGcd(uint candidate)
             {
-                if (UseVicepitCombo(ref candidate))
+                if (ContinueTwinblade(ref candidate, area: true, simple: true, weave: false))
                     return candidate;
 
                 if (UseReawaken(true) && InActionRange(Reawaken))
@@ -114,7 +139,7 @@ internal partial class VPR : Melee
                     return OriginalHook(SerpentsTail);
 
                 if (UsePoisedTwinWeaves(ref actionID) ||
-                    UseViceTwinWeaves(ref actionID, true, true))
+                    ContinueTwinblade(ref actionID, area: true, simple: true, weave: true))
                     return actionID;
 
                 if (UseSerpentsIre(25))
@@ -151,10 +176,7 @@ internal partial class VPR : Melee
 
             uint SelectPlannedGcd(uint candidate)
             {
-                if (IsEnabled(Preset.VPR_ST_VicewinderCombo) &&
-                    UseVicewinderCombo(ref candidate, VPR_VicewinderBuffPrio,
-                        IsEnabled(Preset.VPR_ST_UncoiledFury) ||
-                        IsEnabled(Preset.VPR_ST_RangedUptime)))
+                if (ContinueTwinblade(ref candidate, area: false, simple: false, weave: false))
                     return candidate;
 
                 if (IsEnabled(Preset.VPR_ST_Reawaken) &&
@@ -199,7 +221,7 @@ internal partial class VPR : Melee
                     return OriginalHook(SerpentsTail);
 
                 if (UsePoisedTwinWeaves(ref actionID, IsEnabled(Preset.VPR_ST_UncoiledFuryCombo)) ||
-                    UseViceTwinWeaves(ref actionID, false, IsEnabled(Preset.VPR_ST_VicewinderWeaves)))
+                    ContinueTwinblade(ref actionID, area: false, simple: false, weave: true))
                     return actionID;
 
                 if (IsEnabled(Preset.VPR_ST_SerpentsIre) && UseSerpentsIre(SerpentsIreHPThreshold))
@@ -242,8 +264,7 @@ internal partial class VPR : Melee
 
             uint SelectPlannedGcd(uint candidate)
             {
-                if (IsEnabled(Preset.VPR_AoE_VicepitCombo) &&
-                    UseVicepitCombo(ref candidate, VPR_AoE_VicepitComboRangeCheck == 1))
+                if (ContinueTwinblade(ref candidate, area: true, simple: false, weave: false))
                     return candidate;
 
                 if (IsEnabled(Preset.VPR_AoE_Reawaken) &&
@@ -275,7 +296,7 @@ internal partial class VPR : Melee
                     return OriginalHook(SerpentsTail);
 
                 if (UsePoisedTwinWeaves(ref actionID, IsEnabled(Preset.VPR_AoE_UncoiledFuryCombo)) ||
-                    UseViceTwinWeaves(ref actionID, true, IsEnabled(Preset.VPR_AoE_VicepitWeaves), ignoreRange: VPR_AoE_VicepitComboRangeCheck == 1))
+                    ContinueTwinblade(ref actionID, area: true, simple: false, weave: true))
                     return actionID;
 
                 if (IsEnabled(Preset.VPR_AoE_SerpentsIre) &&

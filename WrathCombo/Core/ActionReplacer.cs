@@ -197,7 +197,7 @@ internal sealed class ActionReplacer : IDisposable
 
             if (actionID == Engine.TankPull.Button) return Engine.TankPull.Preview();
             using var intent = Engine.PvPIntentRouting.Enter(actionID);
-            using var adaptive = Engine.PveIntentRouting.Enter(actionID);
+            using var adaptive = Engine.PveIntentRouting.Enter(actionID, UseSyncedSingle(actionID));
             var route = Engine.ActionRoutes.For(actionID);
             if (route?.Direct == true) return OriginalHook(route.Target == 0 ? actionID : route.Target);
             using var actionRoute = new WrathFork.Contract.ActionRouteContext(route);
@@ -240,6 +240,37 @@ internal sealed class ActionReplacer : IDisposable
             Svc.Log.Error(ex, "Preset error");
             return OriginalHook(actionID);
         }
+    }
+
+    private readonly HashSet<uint> areaInputs = [];
+    private readonly List<CustomCombo> damageProviders = [];
+
+    private bool UseSyncedSingle(uint input)
+    {
+        if (input != All.AoEDPS && !areaInputs.Contains(input) ||
+            Svc.ClientState.IsPvP || Engine.SelectionRuntime.Automatic || Engine.EmergencyRotation.Resolving ||
+            Player.Job == Job.BLU || (uint)Player.Job == 43) return false;
+        bool custom = Native.CustomActionHelper.CustomActionEnabled(Native.CustomActionType.AoEDPS);
+        if (custom != (input == All.AoEDPS)) return false;
+
+        bool area = false, single = false;
+        foreach (var combo in damageProviders)
+        {
+            var info = combo.Preset.Attributes();
+            if (info.ReplaceSkill?.ActionIDs is not { Count: > 0 } roots ||
+                !CustomComboFunctions.IsEnabled(combo.Preset)) continue;
+            if (info.AutoAction!.IsAoE)
+            {
+                if (!custom && !roots.Contains(input)) continue;
+                // Check every declared rank. An unavailable upgrade alone
+                // does not mean the whole AoE rotation is unavailable.
+                if (roots.Any(CustomComboFunctions.ActionLearned)) return false;
+                area = true;
+            }
+            else if (!single)
+                single = roots.Any(CustomComboFunctions.ActionLearned);
+        }
+        return area && single && (CustomComboFunctions.InCombat() || CustomComboFunctions.HasBattleTarget());
     }
 
     private bool RememberProviderStarter(uint input, CustomCombo combo)
@@ -334,6 +365,16 @@ internal sealed class ActionReplacer : IDisposable
         });
 
         var filteredCombos = FilteredCombos as CustomCombo[] ?? FilteredCombos.ToArray();
+
+        areaInputs.Clear();
+        damageProviders.Clear();
+        foreach (var combo in filteredCombos)
+        {
+            var info = combo.Preset.Attributes();
+            if (info.AutoAction is not { IsHeal: false } damage || info.ReplaceSkill is null) continue;
+            damageProviders.Add(combo);
+            if (damage.IsAoE) areaInputs.UnionWith(info.ReplaceSkill.ActionIDs);
+        }
 
         Svc.Log.Debug(
             $"Now running {filteredCombos.Length} combos\n" +

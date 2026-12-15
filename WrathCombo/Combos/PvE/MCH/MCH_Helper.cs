@@ -289,7 +289,7 @@ internal partial class MCH
         if (ActionReady(AirAnchor))
             ready++;
 
-        if (!ActionLearned(Drill) && ComboTimer > 0 && ComboAction is SlugShot && ActionLearned(CleanShot))
+        if (!ActionLearned(Drill) && ComboTimer > 0 && ComboAction is SlugShot or HeatedSlugShot && ActionLearned(CleanShot))
             ready++;
 
         return ready;
@@ -324,7 +324,7 @@ internal partial class MCH
             return UseDrill(true) && ActionReady(Drill);
 
         return ActionReady(Drill) && HigherToolOnCooldown(AirAnchor)
-               || !ActionLearned(Drill) && ComboTimer > 0 && ComboAction is SlugShot && ActionLearned(CleanShot)
+               || !ActionLearned(Drill) && ComboTimer > 0 && ComboAction is SlugShot or HeatedSlugShot && ActionLearned(CleanShot)
                || !ActionLearned(CleanShot) && ActionReady(HotShot);
     }
 
@@ -660,10 +660,10 @@ internal partial class MCH
 
         if (ComboTimer > 0)
         {
-            if (ComboAction is SplitShot && ActionReady(OriginalHook(SlugShot)))
+            if (ComboAction is SplitShot or HeatedSplitShot && ActionReady(OriginalHook(SlugShot)))
                 return OriginalHook(SlugShot);
 
-            if (ComboAction is SlugShot && ActionReady(OriginalHook(CleanShot)))
+            if (ComboAction is SlugShot or HeatedSlugShot && ActionReady(OriginalHook(CleanShot)))
             {
                 if (allowReassembleOnClean && UseReassemble(false, reassembleChoice, chargePool, hpThreshold))
                     return Reassemble;
