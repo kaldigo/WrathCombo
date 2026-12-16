@@ -29,6 +29,7 @@ internal static class PvPIntentRouting
     private static (uint Job,ulong Character,ulong Target,long At,long Generation) healingRecipient;
     internal static bool Enabled => InPvP() && Options.Enabled(Feature.PvPIntentRoutes);
     internal static bool Active => Enabled && evaluating!=0;
+    internal static bool DamageInput => Active && PvpMatch.Damage(evaluating);
     internal static bool Area => Active && (evaluating==All.AoEDPS || evaluating==FullRotation && automaticArea);
     internal static uint ReleaseAction(uint input)
     {
@@ -140,6 +141,7 @@ internal static class PvPIntentRouting
     internal static bool? PresetOverride(Preset preset)
     {
         if(!Active)return null;
+        if(DamageInput && PvpMatch.Active && PvpMatch.PresetDecision(preset) is {} decision) return decision;
         if(PvPIntentPolicy.Actions.TryGetValue(preset,out var action) && !ActionRoutes.Allowed(action))return false;
         (Feature Feature, CombatRequest Kind)? common=preset switch
         {
@@ -152,6 +154,7 @@ internal static class PvPIntentRouting
         return Allows(Families.FirstOrDefault(f=>f.Presets.Contains(preset)), preset: preset);
     }
     internal static bool? FeatureOverride(Feature feature) => feature==Feature.PvPIntentRoutes || !Active ? null :
+        feature==Feature.PvPWarRendInitiation && !PvpMatch.AllowEngage() ? false :
         Allows(Families.FirstOrDefault(f=>f.Features.Contains(feature)), feature: feature);
     internal static uint Filter(uint action)
     {

@@ -22,6 +22,19 @@ excluded attacks, True North, PvP, death and invalid/changed targets. Only a new
 resolved selection renews the 500ms validity. Facing/satisfaction can update
 without renewing or retargeting a prediction. No rotation priorities change.
 
+## Hint lifetime and diagnostics
+
+Only matching PvE damage inputs can update a hint. A confirmed local spell or
+weaponskill consumes or supersedes it. Identical previews have a deadline of
+one GCD (floor 2.5 seconds) plus 500 ms. An unplanned weave can retain a fresh
+hint within its existing 500 ms lifetime. Facing updates and polling do not
+renew either deadline. A 500 ms guard absorbs stale previews after confirmation.
+
+Detailed logging records `Positional.Hint` on changes, with reason, action,
+target, direction, angle, satisfaction and input context. The Avarice fork
+suppresses combo fallback while Wrath IPC is enabled and responds. An explicitly
+enabled RSR source still runs after Wrath. Unmodified Avarice behaves as below.
+
 ## Consumer limitations — remain outside this producer fix
 
 The decompiled 2.2.0.15 consumer tries Wrath, then RSR, then its own combo rules.

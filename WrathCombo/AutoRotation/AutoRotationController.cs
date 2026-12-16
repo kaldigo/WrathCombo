@@ -204,6 +204,8 @@ internal unsafe class AutoRotationController
         if (ShouldSkipAutorotation())
             return;
 
+        if (InPvP()) { PvpMatch.Run(); return; }
+        if (AutomationOwnership.PvpTerritory != 0) return;
         if (TankDefense.TryAutomatic()) return;
         if (RDM.TryAutomaticHealerRaise()) return;
         if (RDM.TryAutomaticSelfHealing()) return;

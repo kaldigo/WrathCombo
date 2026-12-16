@@ -180,7 +180,10 @@ internal sealed class ActionReplacer : IDisposable
     /// <returns>The action a combo returns.</returns>
     private unsafe uint GetAdjustedAction(uint actionID)
     {
+        bool match = Engine.PvpMatch.Begin(actionID);
         uint result = ResolveAdjustedAction(actionID);
+        if (match && result == All.Cease && Engine.PvpMatch.Retry())
+            result = ResolveAdjustedAction(actionID);
         Engine.TestingApi.Observe("Selection", actionID, result);
         return result;
     }
@@ -203,6 +206,8 @@ internal sealed class ActionReplacer : IDisposable
             var route = Engine.ActionRoutes.For(actionID);
             if (route?.Direct == true) return OriginalHook(route.Target == 0 ? actionID : route.Target);
             using var actionRoute = new WrathFork.Contract.ActionRouteContext(route);
+            var emergency = Engine.PvpMatch.Emergency(actionID);
+            if (emergency != 0) return emergency;
             var release=Engine.PvPIntentRouting.ReleaseAction(actionID);
             if(release!=0)return Service.Configuration.PenaltyPause>0 && CustomComboFunctions.PlayerHasActionPenalty(false) ? All.Cease:release;
             var protection = Engine.IntentRouting.Protection(actionID);

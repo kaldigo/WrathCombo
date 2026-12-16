@@ -15,6 +15,7 @@ namespace WrathCombo.Engine;
 /// <summary>Optional session authority, independent of saved rotation preferences.</summary>
 internal sealed class AutomationOwnership : IDisposable
 {
+    internal static uint PvpTerritory { get; private set; }
     private static readonly AutomationLease Lease = new();
     [ThreadStatic] private static int externalDepth;
     [ThreadStatic] private static int queuedDepth;
@@ -78,6 +79,7 @@ internal sealed class AutomationOwnership : IDisposable
                 "release" => Lease.Release(token, now),
                 _ => false,
             };
+            if (success && command is "block" or "release") PvpTerritory = 0;
             if (command == "block" && success)
             {
                 ClearPending();
@@ -93,11 +95,12 @@ internal sealed class AutomationOwnership : IDisposable
             }
             if (command == "start" && success)
             {
+                PvpTerritory = request.Value<uint>("PvpTerritory");
                 AutoRotationController.ToggleAutoRotation(true);
                 success = new AutoRotationConfigIPCWrapper(Service.Configuration.RotationConfig).Enabled;
                 if (!success) Lease.Stop();
             }
-            return new JObject { ["Success"] = success, ["Version"] = 1, ["Managed"] = Lease.Managed,
+            return new JObject { ["PvpRunner"] = true, ["Success"] = success, ["Version"] = 1, ["Managed"] = Lease.Managed,
                 ["Running"] = new AutoRotationConfigIPCWrapper(Service.Configuration.RotationConfig).Enabled,
                 ["Allowed"] = Allowed, ["Owned"] = Lease.OwnedBy(token, now), ["Busy"] = Busy,
                 ["Build"] = typeof(AutomationOwnership).Assembly.ManifestModule.ModuleVersionId.ToString() }.ToString();

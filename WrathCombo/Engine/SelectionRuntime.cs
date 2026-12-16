@@ -74,7 +74,9 @@ internal static class SelectionRuntime
             row.CastType is not (1 or 2 or 3 or 4 or 10) || !row.CanTargetHostile && !(row.CanTargetSelf && row.CastType == 2)) return;
         // Root geometry chooses the rotation's context once. A later action may fail its
         // own validation, but must not move a DoT/proc decision to an unchecked enemy.
-        scope.Recipient = PveIntentRouting.GatheringRecipient ?? SelectEnemy(root, validateDamage: false).Recipient;
+        scope.Recipient = PvpMatch.Ranking
+            ? SelectEnemy(PvpMatch.RetryAction ?? root, validateDamage: PvpMatch.RetryAction.HasValue).Recipient
+            : PveIntentRouting.GatheringRecipient ?? SelectEnemy(root, validateDamage: false).Recipient;
         scope.Initialized = true;
     }
     private sealed class Scope : IDisposable
@@ -230,7 +232,7 @@ internal static class SelectionRuntime
         if (!automatic || !ExperimentalSelection.ActiveTargets || Player.Object is not { } player) return;
         var selected = Svc.Targets.Target;
         bool vacant = selected == null || selected.GameObjectId == player.GameObjectId;
-        if (!(vacant ? ExperimentalSelection.AcquireVisibleEnemy : ExperimentalSelection.SwitchEnemyTarget)) return;
+        if (!((vacant || PvpMatch.Owns(selected?.GameObjectId)) ? ExperimentalSelection.AcquireVisibleEnemy : ExperimentalSelection.SwitchEnemyTarget)) return;
 
         // A point-blank attack is delivered to self but has a separately evaluated enemy.
         if (recipient == player.GameObjectId && automaticDecision is { EvaluatedEnemy: { } enemy } decision &&
@@ -242,6 +244,7 @@ internal static class SelectionRuntime
             Svc.Objects.SearchById(recipient) is not IBattleChara { IsDead: false, IsTargetable: true } target ||
             !target.IsHostile()) return;
         Svc.Targets.Target = target;
+        PvpMatch.Followed(recipient);
         AccordDiagnostics.DiagnosticLog.Event("Runner.VisibleEnemy", () => new { Action = action, Previous = selected?.GameObjectId, Enemy = recipient });
     }
 
@@ -380,6 +383,7 @@ internal static class SelectionRuntime
             SelectEnemy(action, fixedRecipient: HasEvaluationTarget ? enemyEvaluation!.Recipient : null);
         if (result.Recipient is not { } recipient)
         {
+            if (HasEvaluationTarget && PvpMatch.Ranking) PvpMatch.Reject(action,enemyEvaluation!.Recipient);
             // The provider has already selected a real action. A failed coverage or
             // target estimate need not veto a manual attempt on its native recipient.
             bool centered = row.CanTargetSelf && ActionManager.GetActionRange(action) <= 0;
@@ -421,7 +425,7 @@ internal static class SelectionRuntime
         WrathPartyMember[]? party = null;
         var actors = Svc.Objects.GetBattleCharas().Where(a => a.IsHostile() && !a.IsDead && a.IsTargetable)
             .Select(a => new EnemyActor(a, a.GameObjectId, a.Position, a.HitboxRadius, GetTargetHPPercent(a) / 100f,
-                AutoRotation.AutoRotationController.DPSTargeting.FightingParty(a, party ??= GetPartyMembers().ToArray()))).ToArray();
+                Svc.ClientState.IsPvP || AutoRotation.AutoRotationController.DPSTargeting.FightingParty(a, party ??= GetPartyMembers().ToArray()))).ToArray();
         enemyFrame = frame;
         if (enemyEvaluation is { } scope) scope.Actors = actors;
         return frameEnemies = actors;
@@ -467,7 +471,9 @@ internal static class SelectionRuntime
                 row.EffectRange, shape, centered, HalfAngle: MathF.PI / 3, Width: row.XAxisModifier > 0 ? row.XAxisModifier : 4, InnerRadius: shape == EffectShape.Donut ? row.XAxisModifier > 0 ? row.XAxisModifier : 8 : 0),
             new(acquire, ExperimentalSelection.Fallback, shape != EffectShape.Single, false, true, AllowManualSplash: !automatic && !Svc.ClientState.IsPvP), actors, actors,
             requested);
-        var result = TargetSelection.Select(snapshot);
+        var result = PvpMatch.Ranking && !fixedRecipient.HasValue
+            ? PvpMatch.Choose(snapshot, selected?.GameObjectId, action)
+            : TargetSelection.Select(snapshot);
         TestingApi.RecordDecision("Target", snapshot, result);
         return result;
     }

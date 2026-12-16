@@ -19,6 +19,7 @@ class Row {public int CastType=2;public bool CanTargetHostile=true,CanTargetSelf
 class Sheet {public bool TryGetRow(uint a,out Row row){row=new();return a!=404;}}
 class Data {public Sheet GetExcelSheet<T>()=>new();}
 static class Svc {public static Data Data=new();}
+static class PvpMatch {public static bool Ranking=>false; public static uint? RetryAction=>null;}
 static class PveIntentRouting {public static ulong? GatheringRecipient;}
 class Tests {
  static EnemyEvaluation? enemyEvaluation;

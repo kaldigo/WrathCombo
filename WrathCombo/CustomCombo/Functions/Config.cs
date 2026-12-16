@@ -56,7 +56,7 @@ internal class UserInt : UserData
     }
 
     public static implicit operator int(UserInt o) =>
-        Configuration.GetCustomIntValue(o.ConfigName);
+        Engine.PvpMatch.Threshold(o.ConfigName, Configuration.GetCustomIntValue(o.ConfigName));
 
     public int Value
     {

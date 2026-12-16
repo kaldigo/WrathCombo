@@ -326,6 +326,7 @@ public sealed partial class WrathCombo : IDalamudPlugin
 
     private void ClientState_TerritoryChanged(uint territoryId)
     {
+        ContentCheck.InvalidatePvP();
         fateStance.Reset();
         Engine.IntentRouting.Reset();
         UpdateCaches(false, true, false);
@@ -350,6 +351,7 @@ public sealed partial class WrathCombo : IDalamudPlugin
             SettingsApi.Tick();
             testingApi.Tick();
             Engine.PvPIntentRouting.Tick();
+            Engine.PvpMatch.Tick();
 
             //Hacky workaround to ensure it's always running
             CustomComboFunctions.IsMoving();

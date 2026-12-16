@@ -183,6 +183,7 @@ static class Replay {
 using CustomComboFunctions = Replay;
 using Engine = Replay;
 class Replay {
+ static class PvpMatch {public static bool Safe=true;public static bool AllowEngage()=>Safe;}
  const uint ThreeMudra=29507,Meisui=29508,Huton=29512,HyoshoRanryu=29506,ForkedRaiju=29510,
   Doton=29514,GokaMekkyaku=29504,HeavySwing=1,Maim=2,StormsPath=3,SteelFangs=4,HuntersSting=5,
   BarbarousBite=6,PiercingFangs=7,SwiftskinsSting=8,RavenousBite=9,Slice=10,WaxingSlice=11,InfernalSlice=12;
@@ -216,6 +217,9 @@ class Replay {
   Check(ChooseMudra(false,false,true,true,true,[false],[])==0,"disabled or short profile");
   Check(ChooseMudra(false,false,true,true,true,[true,true,true],[3,2,1])==HyoshoRanryu,"locked priority");
   locked.Clear();Check(ChooseMudra(false,false,true,true,true,[true,true,true],[3,2,1])==ForkedRaiju,"custom priority");
+  PvpMatch.Safe=false;
+  Check(ChooseMudra(false,false,true,true,true,[true,true,true],[3,2,1])==HyoshoRanryu,"unsafe gap closer falls through");
+  PvpMatch.Safe=true;
   Check(Protection(false,true,false)==0,"auto protection off");
   PvPIntentRouting.manual=true;
   Check(Protection(false,false,false)==ThreeMudra,"manual defense");
