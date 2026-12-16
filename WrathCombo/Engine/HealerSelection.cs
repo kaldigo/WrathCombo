@@ -67,6 +67,11 @@ internal static partial class HealerSelection
         bool damageInput = RotationInput.Matches(input, preset, healing: false);
         bool healInput = RotationInput.Matches(input, preset, healing: true);
         bool mayHeal = healInput || damageInput && ExperimentalSelection.EffectiveHealing;
+        if ((damageInput || healInput && SelectionRuntime.Commitment?.PlannedGcd == RaiseSpell) &&
+            RotationBehaviour.Support != false &&
+            RaisePriority(input, damageInput && ExperimentalSelection.IncludeRaise, ExperimentalSelection.IncludeCleanse,
+                mayHeal, !damageInput || ExperimentalSelection.EffectiveHealingGcds) is { } priority)
+        { action = priority.Action; return true; }
         if (mayHeal && UrgentRecovery(input, !damageInput || ExperimentalSelection.EffectiveHealingGcds) is { } urgent)
         { action = urgent.Action; return true; }
         if (damageInput && SelectionRuntime.Commitment?.PlannedGcd == RaiseSpell && Continuation(input) is { } raising)

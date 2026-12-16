@@ -265,6 +265,11 @@ internal unsafe class AutoRotationController
         bool isHealer = Player.Object?.Role is CombatRole.Healer ||
                         (Player.Job is Job.BLU && BLU.HasHealerMimicry);
 
+        if (isHealer && HealerSelection.RunRaisePriority(cfg.HealerSettings.AutoRez, cfg.HealerSettings.AutoRezRequireSwift,
+            cfg.HealerSettings.AutoCleanse || ExperimentalSelection.IncludeCleanse,
+            ExperimentalSelection.EffectiveHealing || _autoActions.Any(x => x.Key.Attributes().AutoAction?.IsHeal == true)))
+            return;
+
         if (ExperimentalSelection.ActiveHealer && (ExperimentalSelection.ActiveSage
                 ? SGE.AutomaticPrevention(cfg.HealerSettings.HandleRaidwides, cfg.HealerSettings.HandleTankbusters)
                 : HealerSelection.Prevention(All.AoeHeals, cfg.HealerSettings.HandleRaidwides, cfg.HealerSettings.HandleTankbusters)) is { } prevention)
