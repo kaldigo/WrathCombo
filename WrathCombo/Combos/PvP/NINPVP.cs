@@ -1,6 +1,4 @@
 using ECommons.GameHelpers;
-using System;
-using System.Linq;
 using WrathCombo.CustomComboNS;
 using WrathCombo.CustomComboNS.Functions;
 using WrathCombo.Extensions;
@@ -155,6 +153,55 @@ internal static class NINPvP
     }
     #endregion
 
+    private static bool UsableMudra(uint action, ushort seal)
+    {
+        if (CustomComboFunctions.LocalPlayer.HasStatus(seal)) return false;
+        if (!Engine.PvPIntentRouting.Active) return true;
+        if (action is Huton or Meisui) return CustomComboFunctions.ActionReady(action);
+        return CustomComboFunctions.CurrentTarget is { } target &&
+            Engine.PvpTargetEligibility.CanDamage(action, target) &&
+            CustomComboFunctions.InActionRange(action, target) &&
+            CustomComboFunctions.ActionReadyForTarget(action, target.GameObjectId);
+    }
+
+    private static uint Protection(bool mudra, bool heal, bool enabled)
+    {
+        bool requested = Engine.PvPIntentRouting.Requested(Engine.CombatRequest.Defense);
+        if (!requested && !(Engine.PvPIntentRouting.Active && enabled && heal)) return 0;
+        bool canHeal = heal && !CustomComboFunctions.LocalPlayer.HasStatus(Debuffs.SealedMeisui);
+        bool canShield = !CustomComboFunctions.LocalPlayer.HasStatus(Debuffs.SealedHuton);
+        if (!mudra)
+            return (canHeal || canShield) && CustomComboFunctions.ActionReady(ThreeMudra) ? ThreeMudra : 0;
+        if (canHeal && CustomComboFunctions.ActionReady(Meisui)) return Meisui;
+        return canShield && CustomComboFunctions.ActionReady(Huton) ? Huton : 0;
+    }
+
+    // Keep the configured order. An unavailable or sealed result must not
+    // pre-empt the next legal choice or force an unrequested gap closer.
+    private static uint ChooseMudra(bool area, bool shield, bool bunshin, bool near, bool ranged,
+        bool[] enabled, int[] priority)
+    {
+        uint best = 0;
+        int rank = int.MaxValue;
+        for (int i = 0; i < 3 && i < enabled.Length; ++i)
+        {
+            int order = i < priority.Length ? priority[i] : int.MaxValue;
+            if (!enabled[i] || best != 0 && order >= rank) continue;
+            (uint action, ushort seal, bool eligible) = i switch
+            {
+                0 => (Huton, Debuffs.SealedHuton, shield),
+                1 when area => (Doton, Debuffs.SealedDoton, near),
+                1 => (HyoshoRanryu, Debuffs.SealedHyoshoRanryu, true),
+                _ when area => (GokaMekkyaku, Debuffs.SealedGokaMekkyaku, ranged),
+                _ => (ForkedRaiju, Debuffs.SealedForkedRaiju, bunshin)
+            };
+            if (!eligible || !UsableMudra(action, seal)) continue;
+            best = action;
+            rank = order;
+        }
+        return best;
+    }
+
     internal class NINPvP_ST_BurstMode : CustomCombo
     {
         protected internal override Preset Preset => Preset.NINPvP_ST_BurstMode;
@@ -175,13 +222,28 @@ internal static class NINPvP
             if (LocalPlayer.HasStatus(Buffs.Hidden))
                 return OriginalHook(Assassinate);
 
-            if(Engine.PvPIntentRouting.Requested(Engine.CombatRequest.Defense) ||
-                Engine.PvPIntentRouting.Active && IsEnabled(Preset.NINPvP_ST_Meisui) && inMeisuiRange)
+            bool protection = IsEnabled(Preset.NINPvP_ST_Meisui);
+            uint defense = Protection(mudraMode, inMeisuiRange, protection);
+            if (defense != 0) return defense;
+            uint Ninjutsu()
             {
-                if(!mudraMode && ActionReady(ThreeMudra))return ThreeMudra;
-                if(mudraMode && inMeisuiRange && ActionReady(Meisui))return Meisui;
-                if(mudraMode && ActionReady(Huton))return Huton;
+                bool managed = Engine.PvPIntentRouting.Active;
+                if (protection && inMeisuiRange && UsableMudra(Meisui, Debuffs.SealedMeisui))
+                    return OriginalHook(Meisui);
+                if (IsEnabled(Preset.NINPvP_ST_MudraMode))
+                {
+                    bool allowShield = !managed || protection && inMeisuiRange;
+                    uint selected = ChooseMudra(false, allowShield, bunshinStacks > 0, false, false,
+                        NINPvP_ST_MudraOption, NINPvP_ST_MudraPriority);
+                    if (selected != 0) return OriginalHook(selected);
+                }
+                return managed ? PvE.All.Cease : ForkedRaiju;
             }
+            if (mudraMode && Engine.PvPIntentRouting.Active &&
+                !Engine.PvPIntentRouting.Explicit(Engine.CombatRequest.Defense)) return Ninjutsu();
+            if (Engine.PvPIntentRouting.Explicit(Engine.CombatRequest.Defense)) return PvE.All.Cease;
+            if (!mudraMode && Engine.PvPIntentRouting.Explicit(Engine.CombatRequest.Mechanic))
+                return ActionReady(ThreeMudra) ? ThreeMudra : PvE.All.Cease;
 
             if (IsEnabled(Preset.NINPvP_Smite) && GetTargetHPPercent() <= NINPvP_SmiteThreshold &&
                 Engine.PvpTargetEligibility.GuardedBypass(PvPMelee.Smite)) return PvPMelee.Smite;
@@ -219,37 +281,8 @@ internal static class NINPvP
                             return OriginalHook(ThreeMudra);
                     }
                 }
-                // Mudra mode actions
-                if (mudraMode)
-                {
-                    if (IsEnabled(Preset.NINPvP_ST_Meisui) && inMeisuiRange && !LocalPlayer.HasStatus(Debuffs.SealedMeisui))
-                        return OriginalHook(Meisui);
+                if (mudraMode && !Engine.PvPIntentRouting.Active) return Ninjutsu();
 
-                    if (IsEnabled(Preset.NINPvP_ST_MudraMode))
-                    {
-                        (uint Action, ushort SealedDebuff, Func<bool> Logic)[] PrioritizedMudras =
-                        [
-                            (Huton, Debuffs.SealedHuton, () => true),
-                            (HyoshoRanryu, Debuffs.SealedHyoshoRanryu, () => true),
-                            (ForkedRaiju, Debuffs.SealedForkedRaiju, () => bunshinStacks > 0)
-                        ];
-
-                        var sortedIndices = ((int[])NINPvP_ST_MudraPriority)
-                                                    .Select((val, idx) => new { val, idx })
-                                                    .OrderBy(x => x.val)
-                                                    .Select(x => x.idx);
-                        foreach (int index in sortedIndices)
-                        {
-                            if (index >= 0 && index < PrioritizedMudras.Length)
-                            {
-                                var mudra = PrioritizedMudras[index];
-                                if (NINPvP_ST_MudraOption[index] && !LocalPlayer.HasStatus(mudra.SealedDebuff) && mudra.Logic())
-                                    return OriginalHook(mudra.Action);
-                            }
-                        }
-                    }
-                }
-                // Fuma Shuriken
                 if (IsEnabled(Preset.NINPvP_ST_FumaShuriken) && !LocalPlayer.HasStatus(Buffs.FleetingRaijuReady) && HasCharges(FumaShuriken) &&
                     (!InMeleeRange() && GetRemainingCharges(FumaShuriken) > 0 ||
                      InMeleeRange() && GetRemainingCharges(FumaShuriken) > NINPvP_ST_FumaShuriken_RangedCharges))
@@ -259,8 +292,8 @@ internal static class NINPvP
             if (LocalPlayer.HasStatus(Buffs.Hidden))
                 return Assassinate;
 
-            if (LocalPlayer.HasStatus(Buffs.ThreeMudra))
-                return ForkedRaiju;
+            if (mudraMode)
+                return Engine.PvPIntentRouting.Active ? PvE.All.Cease : ForkedRaiju;
 
             if (ActionReady(FleetingRaiju))
                 return FleetingRaiju;
@@ -293,13 +326,28 @@ internal static class NINPvP
             var maxHPThreshold = jobMaxHp - 8000;
             var remainingPercentage = (float)LocalPlayer.CurrentHp / (float)maxHPThreshold;
             bool inMeisuiRange = NINPvP_Meisui_AoE >= remainingPercentage * 100;
-            if(Engine.PvPIntentRouting.Requested(Engine.CombatRequest.Defense) ||
-                Engine.PvPIntentRouting.Active && IsEnabled(Preset.NINPvP_AoE_Meisui) && inMeisuiRange)
+            bool protection = IsEnabled(Preset.NINPvP_AoE_Meisui);
+            uint defense = Protection(mudraMode, inMeisuiRange, protection);
+            if (defense != 0) return defense;
+            uint Ninjutsu()
             {
-                if(!mudraMode && ActionReady(ThreeMudra))return ThreeMudra;
-                if(mudraMode && inMeisuiRange && ActionReady(Meisui))return Meisui;
-                if(mudraMode && ActionReady(Huton))return Huton;
+                bool managed = Engine.PvPIntentRouting.Active;
+                if (protection && inMeisuiRange && UsableMudra(Meisui, Debuffs.SealedMeisui))
+                    return OriginalHook(Meisui);
+                if (IsEnabled(Preset.NINPvP_AoE_MudraMode))
+                {
+                    bool allowShield = !managed || protection && inMeisuiRange;
+                    uint selected = ChooseMudra(true, allowShield, false, IsInRange(null, 8), GetTargetDistance() <= 20,
+                        NINPvP_AoE_MudraOption, NINPvP_AoE_MudraPriority);
+                    if (selected != 0) return OriginalHook(selected);
+                }
+                return managed ? PvE.All.Cease : actionID;
             }
+            if (mudraMode && Engine.PvPIntentRouting.Active &&
+                !Engine.PvPIntentRouting.Explicit(Engine.CombatRequest.Defense)) return Ninjutsu();
+            if (Engine.PvPIntentRouting.Explicit(Engine.CombatRequest.Defense)) return PvE.All.Cease;
+            if (!mudraMode && Engine.PvPIntentRouting.Explicit(Engine.CombatRequest.Mechanic))
+                return ActionReady(ThreeMudra) ? ThreeMudra : PvE.All.Cease;
             bool hasBunshin = LocalPlayer.HasStatus(Buffs.Bunshin);
 
             if (LocalPlayer.HasStatus(Buffs.Hidden))
@@ -329,37 +377,7 @@ internal static class NINPvP
                     }
                 }
 
-                if (mudraMode)
-                {
-                    if (IsEnabled(Preset.NINPvP_AoE_MudraMode))
-                    {
-                        if (IsEnabled(Preset.NINPvP_AoE_Meisui) && inMeisuiRange && !LocalPlayer.HasStatus(Debuffs.SealedMeisui))
-                            return OriginalHook(Meisui);
-
-                        (uint Action, ushort SealedDebuff, Func<bool> Logic)[] PrioritizedMudras =
-                        [
-                            (Huton, Debuffs.SealedHuton, () => true),
-                            (Doton, Debuffs.SealedDoton, () => IsInRange(null, 8)),
-                            (GokaMekkyaku, Debuffs.SealedGokaMekkyaku, () => GetTargetDistance() <= 20)
-                        ];
-
-                        var sortedIndices = ((int[])NINPvP_AoE_MudraPriority)
-                                                    .Select((val, idx) => new { val, idx })
-                                                    .OrderBy(x => x.val)
-                                                    .Select(x => x.idx);
-
-                        foreach (int index in sortedIndices)
-                        {
-                            if (index >= 0 && index < PrioritizedMudras.Length)
-                            {
-                                var mudra = PrioritizedMudras[index];
-                                if (NINPvP_AoE_MudraOption[index] && !LocalPlayer.HasStatus(mudra.SealedDebuff) && mudra.Logic())
-                                    return OriginalHook(mudra.Action);
-                            }
-                        }
-                    }
-                    else return actionID;  // if automatic is not enabled and in mudra mode, ensures fuma shuriken is the option so mudras can be properly chosen
-                }
+                if (mudraMode && !Engine.PvPIntentRouting.Active) return Ninjutsu();
 
                 if (IsEnabled(Preset.NINPvP_AoE_FumaShuriken) && !LocalPlayer.HasStatus(Buffs.FleetingRaijuReady) && HasCharges(FumaShuriken) &&
                     (!InMeleeRange() && GetRemainingCharges(FumaShuriken) > 0 ||
@@ -368,7 +386,7 @@ internal static class NINPvP
 
                 if (InMeleeRange()) // Melee Combo
                 {
-                    switch (ComboAction)
+                    switch (ComboTimer > 0 ? ComboAction : 0u)
                     {
                         case GustSlash:
                             return OriginalHook(AeolianEdge);

@@ -81,12 +81,12 @@ internal static class MNKPvP
                     GetTargetHPPercent() <= MNKPvP_SmiteThreshold)
                     return PvPMelee.Smite;
                 
-                if (LocalPlayer.HasStatus(Buffs.FireResonance) && ComboAction is PouncingCoeurl)
+                if (LocalPlayer.HasStatus(Buffs.FireResonance) && ComboTimer > 0 && ComboAction is PouncingCoeurl)
                     return Engine.PvPIntentRouting.Active ? OriginalHook(PhantomRush):actionID;
 
                 if (IsEnabled(Preset.MNKPvP_Burst_RisingPhoenix) && NumberOfEnemiesInRange(RisingPhoenix) >= 1 &&
                     (!LocalPlayer.HasStatus(Buffs.FireResonance) && GetRemainingCharges(RisingPhoenix) > 1 || // capped on charges
-                     ComboAction is PouncingCoeurl && GetRemainingCharges(RisingPhoenix) > 0)) // use last charge to buff phantom rush
+                     ComboTimer > 0 && ComboAction is PouncingCoeurl && GetRemainingCharges(RisingPhoenix) > 0)) // use last charge to buff phantom rush
                     return OriginalHook(RisingPhoenix);
 
                 if (IsEnabled(Preset.MNKPvP_Burst_RiddleOfEarth) && !LocalPlayer.HasStatus(Buffs.EarthResonance) && IsOffCooldown(RiddleOfEarth) && PlayerHealthPercentageHp() <= 95 || //Pop Riddle of earth
@@ -99,7 +99,7 @@ internal static class MNKPvP
                 if (IsEnabled(Preset.MNKPvP_Burst_WindsReply) && InActionRange(WindsReply) && IsOffCooldown(WindsReply))
                     return WindsReply;
 
-                if (IsEnabled(Preset.MNKPvP_Burst_FiresReply) && GetRemainingCharges(FiresReply) > 0 && ComboAction is not (PouncingCoeurl or LeapingOpo or RisingRaptor))
+                if (IsEnabled(Preset.MNKPvP_Burst_FiresReply) && GetRemainingCharges(FiresReply) > 0 && (ComboTimer <= 0 || ComboAction is not (PouncingCoeurl or LeapingOpo or RisingRaptor)))
                     return OriginalHook(FiresReply);
 
             }

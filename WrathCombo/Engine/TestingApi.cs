@@ -116,6 +116,7 @@ internal sealed class TestingApi : IDisposable
         }
         if (ExperimentalSelection.Forecasts) BossForecastProvider.Tick();
         EncounterDamage.ObserveSelfHealth();
+        GunbreakerSurvival.Tick();
         TargetLifetime.Tick();
         NativeExecution.ObserveCast();
         ExecutionSafety.Tick();

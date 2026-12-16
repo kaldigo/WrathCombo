@@ -47,7 +47,10 @@ internal static class TankDefense
             policy.Excluded.UnionWith(aoe.Excluded);
         }
         using var route = new ActionRouteContext(policy);
-        return TrySelectCore(ref input, out var decision) && SelectionRuntime.ExecuteAutomatic(decision!);
+        if (!TrySelectCore(ref input, out var decision)) return false;
+        if (Options.Job == 37 && GunbreakerSurvival.WaitingForRecovery(decision!)) return true;
+        return decision!.Action >= All.Items && Options.Job == 37
+            ? GunbreakerSurvival.ExecutePotion(decision) : SelectionRuntime.ExecuteAutomatic(decision);
     }
 
     private static TankPressure Capture()
@@ -82,7 +85,7 @@ internal static class TankDefense
         bool attributed = buster.Recipient == player;
         float? impact = attributed ? buster.Seconds : null;
         if (castImpact is { } observed && (impact is null || observed < impact)) impact = observed;
-        pressure = new(attackers, close, PlayerHealthPercentageHp(), attributed || castImpact != null, impact);
+        pressure = new(attackers, close, Options.Job == 37 ? GunbreakerSurvival.SelfHealth : PlayerHealthPercentageHp(), attributed || castImpact != null, impact);
         if (Environment.TickCount64 >= diagnosticAt)
         {
             diagnosticAt = Environment.TickCount64 + 1000;
@@ -109,8 +112,10 @@ internal static class TankDefense
         bool shorts = protection && (RotationBehaviour.Preferences?.TankShortDefenses ?? true);
         bool emergency = p.IncomingBuster && p.Impact <= 1.5f || p.Attackers > 0 && p.Health <= 35;
         var readiness = NativeExecution.Capture();
-        bool automaticWindow = SelectionRuntime.Automatic && readiness.CanSubmit(false, 0) && (emergency || readiness.GcdRemaining <= 0);
-        if (!CanWeave() && !EncounterDamage.EmergencyAbilityWindow && !automaticWindow) return false;
+        // GNB's lethal-save pass may need to clip an ordinary weave window.
+        bool gnbEmergency = Options.Job == 37 && GunbreakerSurvival.Emergency;
+        bool automaticWindow = SelectionRuntime.Automatic && readiness.CanSubmit(false, 0) && (emergency || gnbEmergency || readiness.GcdRemaining <= 0);
+        if (!CanWeave() && !EncounterDamage.EmergencyAbilityWindow && !automaticWindow && !(gnbEmergency && readiness.CanSubmit(false, 0))) return false;
         // Respect invulnerability's recovery window; these remain deliberate buttons.
         if (Has(PLD.Buffs.HallowedGround) || Has(GNB.Buffs.Superbolide) ||
             Has(WAR.Buffs.Holmgang) && p.Health < 30) return false;
@@ -120,6 +125,14 @@ internal static class TankDefense
         bool longCovered = LongCovered();
         uint action = 0;
         string reason = "";
+        ulong recipient = player;
+
+        if (job == 37 && GunbreakerSurvival.TrySelect(p, protection, recovery, shorts, out action, out recipient, out reason))
+        {
+            decision = new(action, 0, recipient, 0, reason, Environment.TickCount64, SelectionRuntime.Generation);
+            input = SelectionRuntime.Publish(input, decision);
+            return true;
+        }
 
         // Recovery has its own permission and does not require a buster marker or
         // the offensive target to be the enemy attacking us.
@@ -131,7 +144,8 @@ internal static class TankDefense
         if (action == 0 && recovery && job == 37 && TankDefensePlan.Recovery(p, 90) && !Has(GNB.Buffs.Aurora) && Ready(GNB.Aurora))
             Pick(GNB.Aurora, "Self recovery HoT");
 
-        bool shortNeeded = TankDefensePlan.Short(p) || job == 19 && GetJobGauge<PLDGauge>().OathGauge >= 100 && p.Attackers > 0;
+        bool shortNeeded = (job == 37 ? GunbreakerSurvival.ShortNeeded(p) : TankDefensePlan.Short(p)) ||
+            job == 19 && GetJobGauge<PLDGauge>().OathGauge >= 100 && p.Attackers > 0;
         // Bloodwhetting's recovery is independently usable with Auto support.
         bool bloodHeal = recovery && (RotationBehaviour.Preferences?.TankShortDefenses ?? true) && job == 21 && p.Attackers > 0 && p.CloseAttackers > 0 && p.Health < 70;
         if (action == 0 && (shorts && shortNeeded || bloodHeal) && !shortCovered && !recent && (!longCovered || emergency || bloodHeal))
@@ -179,8 +193,8 @@ internal static class TankDefense
                 Pick(WAR.ShakeItOff, "Party shield and recovery without consuming active defenses");
         }
         if (action == 0) return false;
-        AccordDiagnostics.DiagnosticLog.Event("Tank.Defense.Selected", () => new { Action = action, Recipient = player, Reason = reason, Pressure = p });
-        decision = new(action, 0, player, 0, reason, Environment.TickCount64, SelectionRuntime.Generation);
+        AccordDiagnostics.DiagnosticLog.Event("Tank.Defense.Selected", () => new { Action = action, Recipient = recipient, Reason = reason, Pressure = p });
+        decision = new(action, 0, recipient, 0, reason, Environment.TickCount64, SelectionRuntime.Generation);
         input = SelectionRuntime.Publish(input, decision);
         return true;
 

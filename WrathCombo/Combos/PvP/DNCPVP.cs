@@ -98,7 +98,8 @@ internal static class DNCPvP
             #endregion
 
             if(PvPIntentRouting.Active && LocalPlayer.HasStatus(Buffs.Acclaim))
-                return acclaimStacks<4 ? All.Cease : OriginalHook(HoningDance);
+                return acclaimStacks < 4 ? All.Cease :
+                    PvPIntentRouting.BoundRelease(actionID, HoningDance, OriginalHook(HoningDance));
 
             // Honing Dance Option
             if (IsEnabled(Preset.DNCPvP_BurstMode_Partner) && ActionReady(ClosedPosition) && !LocalPlayer.HasStatus(Buffs.ClosedPosition) & GetPartyMembers().Count > 1)

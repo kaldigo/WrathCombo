@@ -162,6 +162,9 @@ internal static class VPRPvP
                 InCombat() && !inGenerationsCombo && CurrentTarget?.TargetObjectId==LocalPlayer.GameObjectId &&
                 VPRPvP_ScalesHealth>0 && playerCurrentPercentHp<=VPRPvP_ScalesHealth && ActionReady(SnakeScales))
                 return SnakeScales;
+            if (PvPIntentRouting.Active && hasTarget && !targetHasImmunity && hasLegacyWeave &&
+                OriginalHook(SerpentsTail) != SerpentsTail && InActionRange(OriginalHook(SerpentsTail)))
+                return OriginalHook(SerpentsTail);
             if(Engine.PvPIntentRouting.Active && !inMeleeRange && chargesUncoiledFury>0 && hasTarget && !targetHasImmunity && InActionRange(UncoiledFury))
                 return OriginalHook(UncoiledFury);
             
@@ -189,7 +192,7 @@ internal static class VPRPvP
             if (hasRangedWeave || ((isMeleeDependant || isUncoiledFuryDependant) && (hasLegacyWeave || (hasCommonWeave && !inGenerationsCombo))))
                 return OriginalHook(SerpentsTail);
 
-            if (isMeleeDependant || isUncoiledFuryDependant)
+            if (isMeleeDependant || isUncoiledFuryDependant || PvPIntentRouting.Active && inGenerationsCombo && inMeleeRange)
             {
                 // Reawakened
                 if (inGenerationsCombo)
@@ -217,19 +220,19 @@ internal static class VPRPvP
             if (isUncoiledFuryEnabled && isUncoiledFuryPrimed)
                 return OriginalHook(UncoiledFury);
 
-            if (ComboAction is SteelFangs)
+            if (ComboTimer > 0 && ComboAction is SteelFangs)
                 return HuntersSting;
 
-            if (ComboAction is HuntersSting)
+            if (ComboTimer > 0 && ComboAction is HuntersSting)
                 return BarbarousBite;
 
-            if (ComboAction is BarbarousBite)
+            if (ComboTimer > 0 && ComboAction is BarbarousBite)
                 return PiercingFangs;
 
-            if (ComboAction is PiercingFangs)
+            if (ComboTimer > 0 && ComboAction is PiercingFangs)
                 return SwiftskinsSting;
 
-            if (ComboAction is SwiftskinsSting)
+            if (ComboTimer > 0 && ComboAction is SwiftskinsSting)
                 return RavenousBite;    
 
             return OriginalHook(SteelFangs);

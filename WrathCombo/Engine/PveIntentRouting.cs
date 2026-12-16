@@ -17,6 +17,7 @@ internal static class PveIntentRouting
     private static readonly Selection.AdaptiveDamage choice = new();
     private static string context = "";
     private static bool active, area, previewArea;
+    private static uint syncedInput;
     private static ulong? gatheringTarget;
     private static (uint Action, bool Area, long At) pending;
     internal static bool IsDamageButton(uint input) => input is All.SingleTargetDPS or All.AoEDPS or FullRotation;
@@ -29,10 +30,11 @@ internal static class PveIntentRouting
         if (current == context) return;
         context = current; choice.Reset(); pending = default;
     }
-    internal static IDisposable Enter(uint input)
+    internal static IDisposable Enter(uint input, bool syncedSingle = false)
     {
         Context();
-        var previous = (active, area, gatheringTarget);
+        var previous = (active, area, gatheringTarget, syncedInput);
+        syncedInput = syncedSingle ? input : 0;
         active = input == FullRotation && !InPvP();
         gatheringTarget = null;
         if (active)
@@ -59,24 +61,26 @@ internal static class PveIntentRouting
             }
             previewArea = area;
         }
-        return new Scope(() => (active, area, gatheringTarget) = previous);
+        return new Scope(() => (active, area, gatheringTarget, syncedInput) = previous);
     }
     private sealed class Scope(Action exit) : IDisposable { public void Dispose() => exit(); }
-    internal static bool? Matches(uint input, CustomActionType type) => active && input == FullRotation
+    internal static bool? Matches(uint input, CustomActionType type) => syncedInput != 0 && input == syncedInput
+        ? type == CustomActionType.SingleTargetDPS
+        : active && input == FullRotation
         ? type == (area ? CustomActionType.AoEDPS : CustomActionType.SingleTargetDPS) : null;
-    internal static void Press(uint input, uint action)
+    internal static bool? CaptureMode(uint input) => input == FullRotation && !InPvP() ? previewArea : null;
+    internal static void SubmitMode(bool? mode, uint action)
     {
+        if (mode is not { } selected) return;
         Context();
-        if (input == FullRotation && !InPvP()) pending = (action, previewArea, Environment.TickCount64);
-    }
-    internal static void RejectPress(uint input)
-    {
-        if (input == FullRotation) pending = default;
+        pending = (action, selected, Environment.TickCount64);
     }
     internal static void Confirm(uint action)
     {
         Context();
-        if (pending.Action != action || Environment.TickCount64 - pending.At is < 0 or > 3000) return;
+        if (Environment.TickCount64 - pending.At is < 0 or > 3000) return;
+        if (pending.Action != action && !(Options.Job == 30 && NIN.MudraSigns.Contains(action) &&
+            NIN.MudraToBase(pending.Action) == NIN.MudraToBase(action))) return;
         choice.Confirm(pending.Area); pending = default;
     }
 }

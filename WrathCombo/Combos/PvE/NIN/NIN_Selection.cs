@@ -2,24 +2,35 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using WrathCombo.Engine;
-using WrathCombo.Engine.Selection;
 
 namespace WrathCombo.Combos.PvE;
 
 internal partial class NIN
 {
     private static readonly List<MudraCasting> testingMudras = new();
-    private sealed record MudraProposal(uint Action, MudraCasting.MudraState Intent, long At, long Generation);
+    internal sealed record MudraProposal(uint Action, MudraCasting.MudraState Intent, long At, long Generation);
     private static readonly Dictionary<uint, MudraProposal> mudraPreviews = new();
-    private static readonly AcceptedProposal<MudraProposal> mudraPress = new();
+    private static MudraProposal? submitted;
     private static MudraProposal? automaticMudra;
+    private static long confirmedAt;
     private static long mudraGeneration = -1;
 
     private static void TestingMudraContext()
     {
-        if (mudraGeneration == SelectionRuntime.Generation) return;
+        if (mudraGeneration == SelectionRuntime.Generation)
+        {
+            // Status loss normally clears this. Also expire abandoned sequences
+            // if the preset was disabled when the status disappeared.
+            if (confirmedAt != 0 && Environment.TickCount64 - confirmedAt >= 6000)
+            {
+                confirmedAt = 0;
+                foreach (var state in testingMudras) state.CurrentMudra = MudraCasting.MudraState.None;
+            }
+            return;
+        }
+        confirmedAt = 0;
         mudraGeneration = SelectionRuntime.Generation;
-        mudraPreviews.Clear(); automaticMudra = null; mudraPress.Reset();
+        mudraPreviews.Clear(); automaticMudra = null; submitted = null;
         foreach (var state in testingMudras) state.CurrentMudra = MudraCasting.MudraState.None;
     }
 
@@ -39,6 +50,11 @@ internal partial class NIN
         {
             this.input = input;
             previous = testingMudras.Select(m => (m, m.CurrentMudra)).ToArray();
+            // Status can arrive before the action effect. Use that evidence for
+            // this preview only. Dispose restores the confirmed state.
+            if (submitted is { } sign && Environment.TickCount64 - sign.At is >= 0 and < 3000 &&
+                MudraToBase(LastMudra) == MudraToBase(sign.Action))
+                foreach (var state in testingMudras) state.CurrentMudra = sign.Intent;
         }
         internal void Complete(uint action)
         {
@@ -70,33 +86,39 @@ internal partial class NIN
         }
     }
 
-    internal static void PressTestingMudra(uint input, uint action)
+    internal static MudraProposal? CaptureMudra(uint input, uint action)
     {
-        if (!ExperimentalSelection.ActiveNinja) return;
+        if (!ExperimentalSelection.ActiveNinja || !MudraSigns.Contains(action)) return null;
         TestingMudraContext();
-        var proposal = mudraPreviews.GetValueOrDefault(input) ??
-            (SelectionRuntime.Automatic && automaticMudra?.Action == action ? automaticMudra : null);
-        mudraPress.Reset();
-        if (proposal is not null && proposal.Action == action && proposal.Generation == mudraGeneration &&
-            Environment.TickCount64 - proposal.At is >= 0 and < 500)
-            mudraPress.Press(action, proposal, Environment.TickCount64, mudraGeneration);
+        var proposal = mudraPreviews.GetValueOrDefault(input);
+        if (SelectionRuntime.Automatic && automaticMudra?.Action == action &&
+            (proposal?.Action != action || proposal.At < automaticMudra.At))
+            proposal = automaticMudra;
+        return proposal?.Action == action && proposal.Generation == mudraGeneration &&
+            Environment.TickCount64 - proposal.At is >= 0 and < 500 ? proposal : null;
     }
 
-    internal static void RejectTestingMudra() => mudraPress.Reset();
+    internal static void SubmitMudra(MudraProposal? proposal, uint action)
+    {
+        if (proposal is null || proposal.Action != action || proposal.Generation != SelectionRuntime.Generation) return;
+        submitted = proposal with { At = Environment.TickCount64 };
+    }
 
     internal static void ConfirmTestingMudra(uint action)
     {
         if (!ExperimentalSelection.ActiveNinja) return;
         TestingMudraContext();
-        var accepted = mudraPress.Confirm(action, Environment.TickCount64, mudraGeneration);
-        if (accepted is not null)
+        if (submitted is { } sign && Environment.TickCount64 - sign.At is >= 0 and < 3000 &&
+            MudraToBase(sign.Action) == MudraToBase(action))
         {
-            // The accepted sequence belongs to the job, not whichever ST/AoE icon happened to be queried.
-            foreach (var state in testingMudras) state.CurrentMudra = accepted.Intent;
-            TestingApi.Observe("MudraAccepted:" + accepted.Intent, action, 0, 0);
+            submitted = null;
+            confirmedAt = Environment.TickCount64;
+            foreach (var state in testingMudras) state.CurrentMudra = sign.Intent;
+            TestingApi.Observe("MudraAccepted:" + sign.Intent, action, 0, 0);
         }
-        else if (!MudraSigns.Contains(action))
+        else if (NormalJutsus.Contains(action) || TCJJutsus.Contains(action) || action == Ninjutsu)
         {
+            submitted = null;
             foreach (var state in testingMudras) state.CurrentMudra = MudraCasting.MudraState.None;
         }
     }

@@ -149,22 +149,78 @@ static class Checks
 
         var sequence = new PreparationSequence();
         var prep = new SelectionDecision(10, 20, 42, 10, "prepare", 1000, 1);
-        sequence.Press(prep);
+        sequence.Submit(prep, 10, 1000, 1, 0, true, false);
         That(sequence.Current(1000, 1) == null, "preview/press does not accept preparation");
         sequence.Confirm(10, 1100, 1, false);
         That(sequence.Current(1200, 1)?.Recipient == 42, "accepted preparation retains patient");
-        sequence.CancelPress();
+        sequence.Interrupt(20);
         That(sequence.Current(1200, 1) != null, "interrupted follow-up can retain existing preparation buff");
         sequence.CancelAccepted();
         That(sequence.Current(1200, 1) == null, "invalid/consumed preparation releases selection");
+        var retry = prep with { Recipient = 99 };
+        foreach (bool queued in new[] { false, true })
+        {
+            sequence.Reset();
+            sequence.Submit(prep, 10, 1000, 1, 0, !queued, queued);
+            sequence.Submit(retry, 10, 1050, 1, 0, false, false);
+            sequence.Interrupt(77);
+            sequence.Confirm(77, 1060, 1, false);
+            sequence.Confirm(10, 1100, 1, false, source: 7, self: 123, recipients: [123]);
+            That(sequence.Current(1200, 1)?.Recipient == 42, "rejection and unrelated effects retain patient");
+            sequence.Interrupt(20);
+            That(sequence.Current(1250, 1)?.Recipient == 42, "cancelled cast leaves a real preparation usable");
+            sequence.Confirm(20, 1300, 1, true, recipients: [42]);
+            That(sequence.Current(1300, 1) == null, "follow-up completes");
+        }
+        sequence.Submit(prep, 10, 1000, 1, 0, false, true);
+        sequence.Submit(null, 77, 1030, 1, 0, false, true);
+        That(sequence.Confirm(10, 1040, 1, false) == null, "replaced queue releases unsent patient");
+        sequence.Submit(retry, 10, 1050, 1, 0, false, true);
+        sequence.QueueSent(10, 11);
+        sequence.Submit(null, 77, 1080, 1, 0, false, true);
+        That(sequence.Confirm(10, 1100, 1, false, source: 12) == null, "queue replay binds native source");
+        That(sequence.Confirm(10, 1110, 1, false, source: 11)?.Recipient == 99, "sent queue survives next reservation");
+        sequence.Reset();
+        sequence.Submit(retry, 10, 1000, 1, 9, false, false);
+        That(sequence.Confirm(10, 1050, 1, false, source: 9) == null, "rejected preparation cannot bind");
+        sequence.Submit(prep, 10, 1000, 1, 8, true, false);
+        sequence.Submit(retry, 10, 1050, 1, 9, true, false);
+        That(sequence.Confirm(10, 1100, 1, false, source: 7) == null, "wrong native sequence ignored");
+        That(sequence.Confirm(10, 1120, 1, false, source: 8)?.Recipient == 42, "first effect matches first patient");
+        That(sequence.Confirm(10, 1150, 1, false, source: 9)?.Recipient == 99, "second effect matches second patient");
+        sequence.Reset();
+        sequence.Submit(prep, 10, 1000, 1, 0, true, false);
+        sequence.Interrupt(10);
+        That(sequence.Confirm(10, 1100, 1, false) == null, "interrupted preparation cannot return");
+        sequence.Submit(prep, 10, 1000, 1, 0, true, false);
+        That(sequence.Confirm(10, 4100, 1, false) == null, "expired preparation");
+        sequence.Submit(prep, 10, 1000, 1, 0, true, false);
+        That(sequence.Confirm(10, 1100, 2, false) == null, "level sync expires pending preparation");
+        var deployment = prep with { Preparation = 0, PlannedGcd = 10, CompletionAction = 30 };
+        sequence.Submit(deployment, 10, 1000, 1, 0, true, false);
+        sequence.Confirm(10, 1100, 1, true, recipients: [99]);
+        That(sequence.Current(1100, 1) == null, "wrong patient cannot trigger Deployment");
+        sequence.Submit(deployment, 10, 1200, 1, 0, true, false);
+        sequence.Confirm(10, 1300, 1, true, recipients: [42]);
+        That(sequence.Current(1300, 1)?.PlannedGcd == 30, "confirmed shield enables Deployment");
+        var adaptiveMode = new AdaptiveDamage();
+        adaptiveMode.Confirm(true);
+        That(adaptiveMode.Select(true, 1, 3, true), "active sequence holds area mode");
+        That(!adaptiveMode.Select(false, 4, 3, true), "level sync beats area hold");
+        That(!adaptiveMode.Select(true, 2, 3, false) && adaptiveMode.Select(true, 3, 3, false),
+            "ordinary attacks remain responsive to pack size");
+
         var landingPrep = new PreparationSequence();
         var timedPrep = new SelectionDecision(10, 20, 42, 10, "timed enhancement", 1000, 1,
             Purpose: PreventionPurpose.Enhancement, FollowupAfter: 2300, FollowupPurpose: PreventionPurpose.Recovery);
-        landingPrep.Press(timedPrep); landingPrep.Confirm(10, 1100, 1, false);
+        landingPrep.Submit(timedPrep, 10, 1000, 1, 0, true, false); landingPrep.Confirm(10, 1100, 1, false);
         That(landingPrep.Current(1200, 1) is { ExecuteAfter: 2300, Purpose: PreventionPurpose.Recovery, Recipient: 42 },
             "accepted Plenary/Zoe retains selected heal, recipient and landing time");
 
         var limited = new LimitedSequence();
+        That(!limited.CanBegin(true, false, 5000), "completed finisher needs a new readiness transition");
+        That(!limited.CanBegin(false, true, 2999), "readiness bounce cannot bypass cancellation delay");
+        That(limited.CanBegin(true, true, 3000), "cancelled finisher can recover while still ready");
         That(limited.Begin([1, 2, 3, 4, 5], 42, 1000), "start capability-bound sequence");
         foreach (var step in new uint[] { 1, 2, 3, 4 })
         {

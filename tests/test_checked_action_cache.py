@@ -32,6 +32,8 @@ static class Engine {
     public static class RotationBehaviour { public static uint CheckedAction; }
     public static class AutomationOwnership { public static bool ExternalAction; }
     public static class SelectionRuntime {
+        public static uint Replay;
+        public static uint QueuedReplacement(uint input) => input == 100 ? Replay : 0;
         public static bool Refresh, HandlingPress, Automatic; public static bool IdleDamageDisplayAllowed=true;
         public static bool ConsumePressRefresh() { bool refresh = Refresh; Refresh = false; return refresh; }
     }
@@ -73,6 +75,11 @@ OPENER
 class Program {
     static void Main() {
         var hook = new Hook();
+        Engine.SelectionRuntime.Replay = 456;
+        if (hook.GetAdjustedActionDetour(IntPtr.Zero, 100) != 456 ||
+            hook.GetAdjustedActionDetour(IntPtr.Zero, 101) != 201 || hook.LastActionInvokeFor[100] != 200)
+            throw new Exception("PvP queue changed the preview or claimed another input");
+        Engine.SelectionRuntime.Replay = 0;
         Engine.SelectionRuntime.Automatic = true;
         if (hook.GetAdjustedActionDetour(IntPtr.Zero, 124) != All.Cease) throw new Exception("Automatic movement rejection lost");
         hook.RecordActionInvoke(124, All.Cease); // Same direct path used by InvokeCombo.

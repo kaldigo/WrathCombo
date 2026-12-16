@@ -148,10 +148,10 @@ internal static class WARPvP
             if (ActionReady(FellCleave))
                 return FellCleave;
 
-            if (ComboAction is HeavySwing)
+            if (ComboTimer > 0 && ComboAction is HeavySwing)
                 return Maim;
 
-            if (ComboAction is Maim)
+            if (ComboTimer > 0 && ComboAction is Maim)
                 return StormsPath;
 
             return HeavySwing;

@@ -18,7 +18,14 @@ class NativePressLookupTests(unittest.TestCase):
 using System;
 using System.Collections.Generic;
 using System.Linq;
+static class Engine {
+    internal static class PvPIntentRouting {
+        internal static bool Enabled=true;
+        internal static bool Replay(uint id, ulong target, object scope) => target == 42;
+    }
+}
 unsafe struct ActionManager {
+    internal enum UseActionMode { None, Queue }
     internal static Func<uint, uint> Resolve = null!;
     internal uint GetAdjustedActionId(uint action) => Resolve(action);
 }
@@ -33,7 +40,8 @@ static class Extensions {
 namespace AccordDiagnostics { static class DiagnosticLog { internal static bool Reject(string reason) => false; } }
 unsafe class Program {
     static uint Executed; static ulong Patient, ExecutedPatient;
-    static bool Press(uint actionId) {
+    static bool Press(uint actionId, ActionManager.UseActionMode mode=ActionManager.UseActionMode.None, ulong targetId=0) {
+        object selectionPress = new();
         ActionManager manager = new(); ActionManager* actionManager = &manager;
 LOOKUP
         // The remaining press binds the recipient to this same resolved action.
@@ -59,6 +67,10 @@ LOOKUP
             ActionManager.Resolve = input => { calls++; Patient = 42; return 120; };
             Require(Press(1000016) == !callback && calls == 1 && clicks == (callback ? 1 : 0), "Custom-button callback/dispatch changed");
         }
+        int resolves = 0;
+        ActionManager.Resolve = input => { resolves++; return 29108; };
+        Require(!Press(1000010, ActionManager.UseActionMode.Queue, 99) && resolves == 0, "Invalid queued target reached lookup");
+        Require(Press(1000010, ActionManager.UseActionMode.Queue, 42) && resolves == 1, "Validated queue did not resolve once");
         Console.WriteLine("Single native press lookup passed");
     }
 }

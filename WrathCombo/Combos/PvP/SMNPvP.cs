@@ -109,6 +109,10 @@ internal static class SMNPvP
                 if (IsEnabled(Preset.SMNPvP_BurstMode_DeathFlare) && bahamutBurst && IsOffCooldown(DeathFlare))
                     return DeathFlare;
 
+                if (Engine.PvPIntentRouting.Active && IsEnabled(Preset.SMNPvP_BurstMode_CrimsonStrike) &&
+                    OriginalHook(CrimsonCyclone) == CrimsonStrike && InActionRange(CrimsonStrike) && ActionReady(CrimsonStrike))
+                    return CrimsonStrike;
+
                 if (LocalPlayer.HasStatus(Buffs.FurtherRuin))
                     return Ruin4;
 
@@ -117,10 +121,11 @@ internal static class SMNPvP
                     return Necrotize;
                         
                 // Ifrit (check CrimsonCyclone conditions)
-                if (IsEnabled(Preset.SMNPvP_BurstMode_CrimsonStrike) && OriginalHook(CrimsonCyclone) is CrimsonStrike)
+                if (!Engine.PvPIntentRouting.Active && IsEnabled(Preset.SMNPvP_BurstMode_CrimsonStrike) && OriginalHook(CrimsonCyclone) is CrimsonStrike)
                     return CrimsonStrike;
 
                 if (IsEnabled(Preset.SMNPvP_BurstMode_CrimsonCyclone) && IsOffCooldown(CrimsonCyclone) &&
+                    (!Engine.PvPIntentRouting.Active || OriginalHook(CrimsonCyclone) == CrimsonCyclone) &&
                     (!Engine.ExperimentalSelection.ActivePvpScheduling || InMeleeRange()))
                     return CrimsonCyclone;
 

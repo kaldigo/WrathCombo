@@ -89,7 +89,7 @@ internal sealed class DiagnosticEndpoint : IDisposable
             var statuses = new List<object>();
             foreach (var status in actor.StatusList) statuses.Add(new { status.StatusId, status.SourceId, status.RemainingTime, status.Param });
             actors.Add(new { Id = actor.GameObjectId, actor.DataId, Job = actor.ClassJob.RowId, actor.Level, actor.CurrentHp, actor.MaxHp, actor.CurrentMp, actor.MaxMp,
-                actor.IsDead, actor.IsTargetable, actor.Position, actor.Rotation, actor.HitboxRadius, actor.TargetObjectId, actor.IsCasting, actor.CastActionId, actor.TotalCastTime, actor.CurrentCastTime,
+                actor.IsDead, actor.IsTargetable, actor.Position, actor.Rotation, actor.HitboxRadius, actor.TargetObjectId, actor.IsCasting, actor.CastActionId, actor.CastTargetObjectId, actor.TotalCastTime, actor.CurrentCastTime,
                 Statuses = statuses });
         }
         return new { LoggedIn = Player.Available, PlayerId = Player.Object?.GameObjectId, PlayerEntityId = Player.Object?.EntityId,

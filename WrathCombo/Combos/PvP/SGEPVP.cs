@@ -86,6 +86,14 @@ internal static class SGEPvP
             if (!CustomActionHelper.OneButtonRotationChecker(actionID, CustomActionType.SingleTargetDPS, Dosis))
                 return actionID;
 
+            if (PvPIntentRouting.Explicit(CombatRequest.Mechanic))
+            {
+                if (LocalPlayer.HasStatus(Buffs.Eukrasia))
+                    return HasBattleTarget() && !PvPCommon.TargetImmuneToDamage() && OriginalHook(Dosis) == EukrasianDosis
+                        ? EukrasianDosis : PvE.All.Cease;
+                return ActionReady(Eukrasia) ? Eukrasia : PvE.All.Cease;
+            }
+
             if (IsEnabled(Preset.SGEPvP_BurstMode_KardiaReminder) && !LocalPlayer.HasStatus(Buffs.Kardia, true))
             {
                 if (!Options.Enabled(Feature.PvPSgeKardiaRecipient)) return Kardia;
@@ -102,7 +110,7 @@ internal static class SGEPvP
                     return PvPHealer.Diabrosis;
 
                 // Psyche after Phlegma
-                if (IsEnabled(Preset.SGEPvP_BurstMode_Psyche) && ComboAction is Phlegma)
+                if (IsEnabled(Preset.SGEPvP_BurstMode_Psyche) && ComboTimer > 0 && ComboAction is Phlegma)
                     return Psyche;
 
                 if (IsEnabled(Preset.SGEPvP_BurstMode_Pneuma) && !GetCooldown(Pneuma).IsCooldown)

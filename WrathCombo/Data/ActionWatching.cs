@@ -136,6 +136,7 @@ public static class ActionWatching
                 Svc.Log.Verbose($"[OpCode] Effect Resolved on {tar?.Name} with GS {globalSequence}.");
                 PendingHPChanges.RemoveAll(x => x.globalSequence == globalSequence);
                 Engine.SelectionRuntime.PendingHealth.Acknowledge(globalSequence, targetId);
+                Engine.GunbreakerSurvival.AcknowledgeHealth(globalSequence, targetId, newHealth);
                 SimpleTargetState.UpdateNaturalRegenTick(targetId, newHealth);
             }
 
@@ -241,6 +242,7 @@ public static class ActionWatching
             var actionType = (ActionType)header->ActionType;
             var currentTick = Environment.TickCount64;
             var playerObjectId = LocalPlayer.GameObjectId;
+            Engine.GunbreakerSurvival.ObserveAction(casterEntityId, actionId);
             var partyMembers = GetPartyMembers().ToDictionary(x => x.GameObjectId);
 #if DEBUG
             var debugObjectTable = Svc.Objects;
@@ -257,8 +259,11 @@ public static class ActionWatching
             }
 
             AccordDiagnostics.DiagnosticLog.Event("Server.Effect", () => new { Actor = casterEntityId, Action = actionId, Type = actionType.ToString(), Sequence = header->GlobalSequence, SourceSequence = header->SourceSequence,
-                Targets = targets.Select(t => new { Id = t.id, Effects = t.effects.Select(e => new { e.Type, e.Value, e.Param0, e.Param1, e.Param2 }).ToArray() }).ToArray() });
+                Targets = targets.Select(t => new { Id = t.id, Effects = t.effects.Select(e => new { e.Type, e.Value, e.Param0, e.Param1, e.Param2,
+                    e.Param3, e.Param4, e.DamageHealValue, e.AtSource }).ToArray() }).ToArray() });
             // Process Targets
+            int survivalHitPlayers = Engine.GunbreakerSurvival.Active
+                ? targets.Count(t => (t.id == playerObjectId || partyMembers.ContainsKey(t.id)) && t.effects.Any(e => (byte)e.Type is 3 or 5 or 6 && !e.AtSource)) : 0;
             foreach (var target in targets)
             {
                 // Cache Data
@@ -292,6 +297,16 @@ public static class ActionWatching
                     );
 #endif
 
+                    // The dependency's labels above 72 predate the current protocol.
+                    // Native type 74 is SetHP (also used by scripted HP-to-one mechanics).
+                    if (Engine.GunbreakerSurvival.Active)
+                    {
+                        if ((byte)effType == 74)
+                            Engine.GunbreakerSurvival.ScriptedHealth(header->GlobalSequence, observedEffect, effObjectId, eff.Value);
+                        else if ((byte)effType is 3 or 4 or 5 or 6)
+                            Engine.GunbreakerSurvival.Observe(casterEntityId, actionId, effObjectId, eff.DamageHealValue,
+                                effType == ActionEffectType.Heal, survivalHitPlayers, header->GlobalSequence, observedEffect);
+                    }
                     // Event: Heal or Damage
                     if (effType is ActionEffectType.Heal or ActionEffectType.Damage)
                     {
@@ -372,6 +387,7 @@ public static class ActionWatching
             if (casterEntityId == Player.Object.EntityId && actionType == ActionType.Action)
             {
                 Engine.NativeExecution.Completed(actionId);
+                Engine.PvPIntentRouting.Confirm(actionId, header->SourceSequence);
                 Engine.IntentRouting.ConfirmAction(actionId);
                 Engine.PveIntentRouting.Confirm(actionId);
                 NIN.ConfirmTestingMudra(actionId);
@@ -381,7 +397,7 @@ public static class ActionWatching
                 {
                     lastTestingConfirmation = (casterEntityId, header->GlobalSequence);
                     if (Engine.ExperimentalSelection.ActiveDrg || Engine.ExperimentalSelection.ActiveSage) WrathOpener.CurrentOpener?.ProgressOpener(actionId);
-                    Engine.SelectionRuntime.Confirm(actionId, ActionSheet.TryGetValue(actionId, out var confirmedRow) && confirmedRow.ActionCategory.Value.RowId is 2 or 3, targets.Select(target => target.id).ToArray());
+                    Engine.SelectionRuntime.Confirm(actionId, ActionSheet.TryGetValue(actionId, out var confirmedRow) && confirmedRow.ActionCategory.Value.RowId is 2 or 3, targets.Select(target => target.id).ToArray(), header->SourceSequence);
                 }
                 Engine.PvPIntentRouting.ConfirmRecipient(actionId,numTargets>0 ? targetEntityIds[0].Id : 0);
             }
@@ -468,6 +484,7 @@ public static class ActionWatching
     /// <summary> Handles logic when an action is sent. </summary>
     private unsafe static void SendActionDetour(ulong targetObjectId, ActionType actionType, uint actionId, ushort sequence, long a5, long a6, long a7, long a8, long a9)
     {
+        if (actionType == ActionType.Action) Engine.SelectionRuntime.ObserveSend(actionId, sequence);
         Engine.TestingApi.ObserveNormalSend(actionId);
         AccordDiagnostics.DiagnosticLog.Event("Native.Send", () => new { Action = actionId, Type = actionType.ToString(), Target = targetObjectId, SourceSequence = sequence });
         Engine.TestingApi.Observe("Send:" + actionType, 0, actionId, targetObjectId);
@@ -702,6 +719,11 @@ public static class ActionWatching
             raiseQueue.Matches((uint)actionType, actionId, targetId, Environment.TickCount64);
         ulong raisePatient = replayRaise ? queuedRaisePatient : Engine.IncomingRaise.DispatchPatient;
         uint dispatchedAction = 0;
+        Engine.Selection.SelectionDecision? attempt = null;
+        NIN.MudraProposal? mudra = null;
+        bool? adaptiveMode = null, pvpArea = null;
+        uint previousQueue = actionManager->ActionQueued ? actionManager->QueuedActionId : 0;
+        ulong previousQueueTarget = actionManager->QueuedTargetId.Id;
         bool strictDecision = false, submitted = false, trackedPress = false;
         try
         {
@@ -709,6 +731,9 @@ public static class ActionWatching
             {
                 // Resolve once for this input. Resolving inside the search predicate
                 // reruns automatic selection for every registered custom button.
+                if (mode == ActionManager.UseActionMode.Queue && Engine.PvPIntentRouting.Enabled &&
+                    !Engine.PvPIntentRouting.Replay(actionId, targetId, selectionPress))
+                    return AccordDiagnostics.DiagnosticLog.Reject("PvP queue recipient or action no longer valid");
                 var replacedWith = actionManager->GetAdjustedActionId(actionId);
                 if (P.CustomActions.Manager.Actions.TryGetFirst(x => x.Id == replacedWith, out var customAct))
                 {
@@ -719,26 +744,28 @@ public static class ActionWatching
                     }
                 }
 
-                ulong? testingRecipient = null;
+                ulong? testingRecipient = selectionPress.ReplayAction != 0 && targetId is not (0 or 0xE0000000) ? targetId : null;
+                strictDecision = testingRecipient.HasValue;
                 Vector3? testingGround = null;
                 if (mode != ActionManager.UseActionMode.Queue)
                 {
+                    pvpArea = Engine.PvPIntentRouting.CaptureArea(actionId, replacedWith);
                     Engine.IntentRouting.ObserveInput(actionId, replacedWith);
-                    if (!Engine.SelectionRuntime.Press(actionId, replacedWith, out testingRecipient, out testingGround))
-                    { Engine.SelectionRuntime.RejectPress(); return AccordDiagnostics.DiagnosticLog.Reject("Native press not submitted"); }
+                    if (!Engine.SelectionRuntime.Press(actionId, replacedWith, out testingRecipient, out testingGround, out attempt))
+                        return AccordDiagnostics.DiagnosticLog.Reject("Native press not submitted");
                     if (raisePatient == 0 && Engine.SelectionRuntime.Automatic && testingRecipient != null)
-                        raisePatient = Engine.SelectionRuntime.PressedRaisePatient(replacedWith);
+                        raisePatient = Engine.SelectionRuntime.PressedRaisePatient(replacedWith, attempt);
                     trackedPress = true;
                     strictDecision = testingRecipient is not null;
-                    Engine.PveIntentRouting.Press(actionId, replacedWith);
-                    NIN.PressTestingMudra(actionId, replacedWith);
+                    adaptiveMode = Engine.PveIntentRouting.CaptureMode(actionId);
+                    mudra = NIN.CaptureMudra(actionId, replacedWith);
                 }
                 if (Engine.SelectionRuntime.Automatic && raisePatient == 0 &&
                     Engine.IncomingRaise.IsRaise(actionId) && replacedWith == RoleActions.Magic.Swiftcast)
                     raisePatient = SimpleTarget.Stack.AllyToRaise?.GameObjectId ?? 0xE0000000;
                 var queuedAct = actionManager->GetAdjustedActionId(actionManager->QueuedActionId);
 
-                if (IsEnabled(Preset.NIN_Anti_Rabbit))
+                if (!InPvP() && IsEnabled(Preset.NIN_Anti_Rabbit))
                 {
                     // If the replaced action is a mudra and we're already in a mudra sequence
                     // where the base mudra matches, ignore the input.
@@ -938,11 +965,34 @@ public static class ActionWatching
                 (actionManager->QueuedActionId == actionId || actionManager->QueuedActionId == dispatchedAction) &&
                 (!strictDecision || actionManager->QueuedTargetId.Id == targetId);
             bool accepted = submitted || matchingQueue;
+            if (mode == ActionManager.UseActionMode.Queue)
+            {
+                Engine.SelectionRuntime.QueueSent(selectionPress);
+                if (Engine.PvPIntentRouting.Enabled) Engine.PvPIntentRouting.QueueSent(selectionPress.SentAction, selectionPress.Source);
+            }
+            else if (trackedPress && dispatchedAction != 0)
+            {
+                bool newQueue = matchingQueue && (previousQueue != actionManager->QueuedActionId || previousQueueTarget != actionManager->QueuedTargetId.Id);
+                Engine.SelectionRuntime.Submit(attempt, dispatchedAction, selectionPress, submitted, newQueue);
+                if (Engine.PvPIntentRouting.Enabled)
+                    Engine.PvPIntentRouting.Submit(actionId, dispatchedAction, actionManager->QueuedTargetId.Id, selectionPress.Source,
+                        selectionPress.SentAction == dispatchedAction || submitted && !matchingQueue && selectionPress.SentAction == 0,
+                        newQueue && selectionPress.SentAction == 0, pvpArea);
+            }
+            // A rejected repeat can still see the original matching queue.
+            if (trackedPress && dispatchedAction != 0 && (submitted ||
+                matchingQueue && previousQueue != actionManager->QueuedActionId))
+            {
+                Engine.PveIntentRouting.SubmitMode(adaptiveMode, dispatchedAction);
+                NIN.SubmitMudra(mudra, dispatchedAction);
+            }
             Engine.NativeExecution.ObserveResult(accepted);
             if (accepted && !Engine.SelectionRuntime.Automatic && !Engine.AutomationOwnership.ExternalAction && mode == ActionManager.UseActionMode.None)
                 Engine.ExecutionSafety.ManualInput(matchingQueue);
             Engine.NativeExecution.Invalidate();
             AccordDiagnostics.DiagnosticLog.Event("Native.Result", () => new { Action = actionId, Target = targetId, Strict = strictDecision, Submitted = submitted, Accepted = accepted, Tracked = trackedPress,
+                Resolved = dispatchedAction, Sent = selectionPress.SentAction, SourceSequence = selectionPress.Source,
+                ComboAction = actionManager->Combo.Action, ComboTimer = actionManager->Combo.Timer,
                 Queued = actionManager->ActionQueued, QueueAction = actionManager->QueuedActionId, QueueTarget = actionManager->QueuedTargetId.Id });
             if (!accepted && Engine.SelectionRuntime.Automatic && AccordDiagnostics.DiagnosticLog.Active)
                 AccordDiagnostics.DiagnosticLog.Event("Native.AutomaticBlock", () => new {
@@ -969,12 +1019,6 @@ public static class ActionWatching
                 Engine.NativeExecution.Submission(dispatchedAction, targetId, accepted);
                 try { Engine.SelectionRuntime.FollowAcceptedEnemy(dispatchedAction, targetId); }
                 catch (Exception ex) { Svc.Log.Error(ex, "Could not update the visible enemy after automatic action"); }
-            }
-            if (trackedPress && !accepted)
-            {
-                Engine.SelectionRuntime.RejectPress();
-                Engine.PveIntentRouting.RejectPress(actionId);
-                NIN.RejectTestingMudra();
             }
             Service.ActionReplacer.EnableActionReplacingIfRequired();
         }

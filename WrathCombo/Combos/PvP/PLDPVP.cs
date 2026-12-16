@@ -93,6 +93,12 @@ internal static class PLDPvP
                 return HolySheltron;
 
             // Check conditions for ShieldSmite
+            if (Engine.PvPIntentRouting.Active && IsEnabled(Preset.PLDPvP_Confiteor) &&
+                LocalPlayer.HasStatus(Buffs.ConfiteorReady) && OriginalHook(Imperator) != Imperator &&
+                ActionReady(OriginalHook(Imperator)) && !PvPCommon.TargetImmuneToDamage() &&
+                !Engine.PvPIntentRouting.Explicit(Engine.CombatRequest.Defense))
+                return OriginalHook(Imperator);
+
             if (IsEnabled(Preset.PLDPvP_ShieldSmite) && IsOffCooldown(ShieldSmite) && InCombat() && InMeleeRange())
                 return ShieldSmite;
 

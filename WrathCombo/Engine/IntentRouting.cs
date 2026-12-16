@@ -21,7 +21,6 @@ internal static class IntentRouting
 
     internal static void ObserveInput(uint original, uint replacement)
     {
-        PvPIntentRouting.Observe(original,replacement);
         // Hypercharge can be routine heat spending. Only the manual burst button
         // makes that particular action a burst initiator when Barrel is unavailable.
         if (Options.Enabled(Feature.BurstContinuation) && IntentJob == 31 && original is MCH.Heatblast or MCH.BlazingShot && replacement == MCH.Hypercharge)
@@ -93,7 +92,6 @@ internal static class IntentRouting
 
     internal static void ConfirmAction(uint action)
     {
-        PvPIntentRouting.Confirm(action);
         if (!Options.Enabled(Feature.BurstContinuation)) return;
         if (Burst.ConfirmInput(IntentJob, action, Environment.TickCount64)) return;
         bool initiator = IntentJob switch

@@ -9,6 +9,9 @@ internal sealed class LimitedSequence
     private long started, progressed;
     private ulong capability;
     internal uint Current => steps.TryPeek(out var action) ? action : 0;
+    internal bool CanBegin(bool wasReady, bool cancelled, long sinceProgress) =>
+        Current == 0 && (cancelled ? sinceProgress >= 3000 : !wasReady);
+
     internal bool Begin(IEnumerable<uint> actions, ulong currentCapability, long now)
     {
         var plan = actions.ToArray();

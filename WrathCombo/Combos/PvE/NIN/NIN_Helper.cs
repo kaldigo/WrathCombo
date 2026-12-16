@@ -202,7 +202,7 @@ internal partial class NIN
                                           NIN_ST_AdvancedMode_Ninjitsus_Raiton_Uptime && !InMeleeRange() && GetCooldownChargeRemainingTime(Ten) <= TrickCD - 10); //Uptime option
 
     internal static bool CanUseKaton => ActionLearned(Katon) && ActionReady(Ten) &&
-                                        (!HasKassatsu || IsNotEnabled(Preset.NIN_AoE_AdvancedMode_Ninjitsus_Goka) && !STSimpleMode) &&
+                                        (!HasKassatsu || !ActionLearned(GokaMekkyaku) || IsNotEnabled(Preset.NIN_AoE_AdvancedMode_Ninjitsus_Goka) && !AoESimpleMode) &&
                                         (TrickDebuff || //Buff Window
                                          !ActionLearned(Huton) || //Dont Pool because of Huton not learned yet
                                          GetCooldownChargeRemainingTime(Ten) < 1 || // Spend to avoid cap
@@ -222,7 +222,7 @@ internal partial class NIN
                                                (BuffWindow || IsNotEnabled(Preset.NIN_ST_AdvancedMode_TrickAttack) && !STSimpleMode || KassatsuRemaining < 3);
 
     internal static bool CanUseGokaMekkyaku => ActionLearned(GokaMekkyaku) && HasKassatsu &&
-                                               (BuffWindow || IsNotEnabled(Preset.NIN_ST_AdvancedMode_TrickAttack) && !STSimpleMode || KassatsuRemaining < 3);
+                                               (BuffWindow || TrickDisabledAoE || KassatsuRemaining < 3);
 
     #endregion
 
@@ -463,6 +463,19 @@ internal partial class NIN
             CastingHyoshoRanryu
         }
 
+        private bool FinishMultiSign(ref uint actionID)
+        {
+            // The required last sign may already be the only sign entered.
+            // In that case the game offers Fuma, not a multi-sign result.
+            if (SecondMudra == MudraFlags.None)
+            {
+                CurrentMudra = MudraState.None;
+                return false;
+            }
+            actionID = JutsuFromFlags;
+            return true;
+        }
+
         public bool ContinueCurrentMudra(ref uint actionID)
         {
             return CurrentMudra switch
@@ -494,6 +507,7 @@ internal partial class NIN
                     return true;
                 }
 
+                if (!ActionReady(Ten)) return false;
                 CurrentMudra = MudraState.CastingFumaShuriken;
                 actionID = LocalPlayer.HasStatus(Buffs.Kassatsu) ? TenCombo : Ten;
                 return true;
@@ -510,11 +524,9 @@ internal partial class NIN
         {
             if (ActionLearned(Raiton) && CurrentMudra is MudraState.None or MudraState.CastingRaiton)
             {
+                CurrentMudra = MudraState.CastingRaiton;
                 if (MudraUsed(Chi))
-                {
-                    actionID = JutsuFromFlags;
-                    return true;
-                }
+                    return FinishMultiSign(ref actionID);
 
                 if (FirstMudra is not MudraFlags.None)
                 {
@@ -522,7 +534,6 @@ internal partial class NIN
                     return true;
                 }
 
-                CurrentMudra = MudraState.CastingRaiton;
                 actionID = LocalPlayer.HasStatus(Buffs.Kassatsu) ? TenCombo : Ten;
                 return true;
             }
@@ -538,11 +549,9 @@ internal partial class NIN
         {
             if (ActionLearned(Suiton) && CurrentMudra is MudraState.None or MudraState.CastingSuiton)
             {
+                CurrentMudra = MudraState.CastingSuiton;
                 if (MudraUsed(Jin))
-                {
-                    actionID = JutsuFromFlags;
-                    return true;
-                }
+                    return FinishMultiSign(ref actionID);
 
                 if (SecondMudra is not MudraFlags.None)
                 {
@@ -563,7 +572,6 @@ internal partial class NIN
                     }
                 }
 
-                CurrentMudra = MudraState.CastingSuiton;
                 actionID = LocalPlayer.HasStatus(Buffs.Kassatsu) ? TenCombo : Ten; // Start with Ten, but handle alternative Chi starter above cause users gonna user
                 return true;
             }
@@ -579,11 +587,9 @@ internal partial class NIN
         {
             if (ActionLearned(HyoshoRanryu) && CurrentMudra is MudraState.None or MudraState.CastingHyoshoRanryu)
             {
+                CurrentMudra = MudraState.CastingHyoshoRanryu;
                 if (MudraUsed(Jin))
-                {
-                    actionID = JutsuFromFlags;
-                    return true;
-                }
+                    return FinishMultiSign(ref actionID);
 
                 if (FirstMudra is not MudraFlags.None)
                 {
@@ -591,7 +597,6 @@ internal partial class NIN
                     return true;
                 }
 
-                CurrentMudra = MudraState.CastingHyoshoRanryu;
                 actionID = LocalPlayer.HasStatus(Buffs.Kassatsu) ? TenCombo : Ten;
                 return true;
             }
@@ -607,11 +612,9 @@ internal partial class NIN
         {
             if (ActionLearned(Katon) && CurrentMudra is MudraState.None or MudraState.CastingKaton)
             {
+                CurrentMudra = MudraState.CastingKaton;
                 if (MudraUsed(Ten))
-                {
-                    actionID = JutsuFromFlags;
-                    return true;
-                }
+                    return FinishMultiSign(ref actionID);
 
                 if (FirstMudra is not MudraFlags.None)
                 {
@@ -619,7 +622,6 @@ internal partial class NIN
                     return true;
                 }
 
-                CurrentMudra = MudraState.CastingKaton;
                 actionID = LocalPlayer.HasStatus(Buffs.Kassatsu) ? ChiCombo : Chi;
                 return true;
             }
@@ -635,11 +637,9 @@ internal partial class NIN
         {
             if (ActionLearned(Doton) && CurrentMudra is MudraState.None or MudraState.CastingDoton)
             {
+                CurrentMudra = MudraState.CastingDoton;
                 if (MudraUsed(Chi))
-                {
-                    actionID = JutsuFromFlags;
-                    return true;
-                }
+                    return FinishMultiSign(ref actionID);
 
                 if (SecondMudra is not MudraFlags.None)
                 {
@@ -660,7 +660,6 @@ internal partial class NIN
                     }
                 }
 
-                CurrentMudra = MudraState.CastingDoton;
                 actionID = LocalPlayer.HasStatus(Buffs.Kassatsu) ? JinCombo : Jin;
                 return true;
             }
@@ -676,11 +675,9 @@ internal partial class NIN
         {
             if (ActionLearned(Huton) && CurrentMudra is MudraState.None or MudraState.CastingHuton)
             {
+                CurrentMudra = MudraState.CastingHuton;
                 if (MudraUsed(Ten))
-                {
-                    actionID = JutsuFromFlags;
-                    return true;
-                }
+                    return FinishMultiSign(ref actionID);
 
                 if (SecondMudra is not MudraFlags.None)
                 {
@@ -701,7 +698,6 @@ internal partial class NIN
                     }
                 }
 
-                CurrentMudra = MudraState.CastingHuton;
                 actionID = LocalPlayer.HasStatus(Buffs.Kassatsu) ? JinCombo : Jin;
                 return true;
             }
@@ -717,11 +713,9 @@ internal partial class NIN
         {
             if (ActionLearned(GokaMekkyaku) && CurrentMudra is MudraState.None or MudraState.CastingGokaMekkyaku)
             {
+                CurrentMudra = MudraState.CastingGokaMekkyaku;
                 if (MudraUsed(Ten))
-                {
-                    actionID = JutsuFromFlags;
-                    return true;
-                }
+                    return FinishMultiSign(ref actionID);
 
                 if (FirstMudra is not MudraFlags.None)
                 {
@@ -729,7 +723,6 @@ internal partial class NIN
                     return true;
                 }
 
-                CurrentMudra = MudraState.CastingGokaMekkyaku;
                 actionID = LocalPlayer.HasStatus(Buffs.Kassatsu) ? JinCombo : Jin;
                 return true;
             }

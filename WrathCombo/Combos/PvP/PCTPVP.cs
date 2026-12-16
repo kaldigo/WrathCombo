@@ -102,6 +102,21 @@ internal static class PCTPvP
             bool isBurstControlled = IsNotEnabled(Preset.PCTPvP_BurstControl) || (IsEnabled(Preset.PCTPvP_BurstControl) && GetTargetHPPercent() < PCTPvP_BurstHP);
             #endregion
             
+            if (PvPIntentRouting.Explicit(CombatRequest.Mechanic))
+            {
+                if (hasTarget && !PvPCommon.TargetImmuneToDamage())
+                {
+                    if (hasPortrait && IsEnabled(Preset.PCTPvP_MogOfTheAges) && ActionReady(OriginalHook(MogOfTheAges)))
+                        return OriginalHook(MogOfTheAges);
+                    if (hasMotifDrawn && IsEnabled(Preset.PCTPvP_LivingMuse) && ActionReady(OriginalHook(LivingMuse)))
+                        return OriginalHook(LivingMuse);
+                }
+                if (!hasMotifDrawn && IsEnabled(Preset.PCTPvP_CreatureMotif) &&
+                    (LocalPlayer.HasStatus(Buffs.QuickSketch) || !isMoving || !PCTPvP_CreatureMotifEnforceNotMoving))
+                    return OriginalHook(CreatureMotif);
+                return PvE.All.Cease;
+            }
+
             // Tempera Coat / Tempera Grassa
             if (IsEnabled(Preset.PCTPvP_TemperaCoat))
             {

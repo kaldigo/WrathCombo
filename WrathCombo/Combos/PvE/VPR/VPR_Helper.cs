@@ -462,7 +462,7 @@ internal partial class VPR
             return true;
         }
 
-        if (UsedVicepit &&
+        if ((UsedVicepit || UsedHuntersDen) &&
             (ignoreRange || InActionRange(SwiftskinsDen)))
         {
             actionId = SwiftskinsDen;
@@ -473,7 +473,7 @@ internal partial class VPR
     }
 
     private static bool UseVicepit(bool ignoreRange = false) =>
-        WithinGCD(Vicepit) && !LocalPlayer.HasStatus(Buffs.Reawakened) && !JustUsed(Vicepit) &&
+        !InTwinbladeCombo && WithinGCD(Vicepit) && !LocalPlayer.HasStatus(Buffs.Reawakened) && !JustUsed(Vicepit) &&
         !ShouldHoldNewTwinblade &&
         (ignoreRange || InActionRange(Vicepit)) &&
         (!HasBothBuffs || IreCD >= GCD * 4 || !ActionLearned(SerpentsIre));
@@ -510,7 +510,7 @@ internal partial class VPR
     #region Vicewinder & Uncoiled Fury Combo
 
     private static bool UseVicewinder() =>
-        WithinGCD(Vicewinder) && InActionRange(Vicewinder) && InCombat() &&
+        !InTwinbladeCombo && WithinGCD(Vicewinder) && InActionRange(Vicewinder) && InCombat() &&
         !ShouldHoldNewTwinblade &&
         !IsComboExpiring(6) && !IsVenomExpiring(4) && !IsHoningExpiring(4) &&
         !UsedVicewinder && !UsedHuntersCoil && !UsedSwiftskinsCoil &&
