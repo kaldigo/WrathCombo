@@ -1,5 +1,6 @@
 ﻿#region
 
+using ECommons.DalamudServices;
 using ECommons.GameHelpers;
 using System;
 using System.Collections.Generic;
@@ -152,30 +153,45 @@ public class ContentCheck
         }
     }
 
-    /// <summary>
-    ///     Check if the current area is PvP content.
-    /// </summary>
+    // The sheet classification is stable per territory. Native flags may settle
+    // later during zoning, so never keep their result beyond the current frame.
+    private static uint? pvpTerritory;
+    private static bool pvpByTerritory;
+    private static DateTime? pvpFrame;
+    private static bool pvpByGame;
+
+    internal static void InvalidatePvP()
+    {
+        pvpTerritory = null;
+        pvpFrame = null;
+    }
+
     public static bool IsInPVPContent
     {
         get
         {
-            if (!EZ.Throttle("contentCheckInPVP", TS.FromSeconds(5)))
-                return field;
+            uint territory = Svc.ClientState.TerritoryType;
+            if (territory != pvpTerritory)
+            {
+                pvpByTerritory = territory != 0 && Content.ContentType is ContentType.PVP;
+                pvpTerritory = territory;
+                pvpFrame = null;
+            }
 
-            field = Content.ContentType is ContentType.PVP;
-            if (field) return field;
-
-            bool CSPvpCheck;
+            if (pvpByTerritory) return true;
+            var frame = Svc.Framework.LastUpdateUTC;
+            if (frame == pvpFrame) return pvpByGame;
             try
             {
-                CSPvpCheck = GameMain.IsInPvPArea() || GameMain.IsInPvPInstance();
+                pvpByGame = GameMain.IsInPvPArea() || GameMain.IsInPvPInstance();
+                pvpFrame = frame;
+                return pvpByGame;
             }
             catch
             {
-                CSPvpCheck = false;
+                // Do not cache a failed probe during loading.
+                return false;
             }
-
-            return field = CSPvpCheck;
         }
     }
 

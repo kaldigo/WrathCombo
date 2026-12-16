@@ -326,6 +326,7 @@ public sealed partial class WrathCombo : IDalamudPlugin
 
     private void ClientState_TerritoryChanged(uint territoryId)
     {
+        ContentCheck.InvalidatePvP();
         fateStance.Reset();
         Engine.IntentRouting.Reset();
         UpdateCaches(false, true, false);
