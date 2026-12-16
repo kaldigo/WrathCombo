@@ -62,6 +62,7 @@ internal static class Program
         Reset(); Observe(24383); TrueNorth = true;
         Check(Wire() == null && UpcomingPositionalHintService.GetMovementPositional(2) == PositionalDirection.None,
             "True North clears both consumers.");
+        Check(AccordDiagnostics.DiagnosticLog.Messages.Any(x=>x.Contains("true-north")), "Record why a positional is suppressed.");
         Reset(); Observe(24383); Angle = 2;
         Check(Wire()?[6] == 1, "Live facing updates satisfaction without changing action or target.");
         Reset(); Observe(24383); Observe(24384, area:true);
@@ -82,6 +83,31 @@ internal static class Program
         Check(Wire() == null, "A resolved recipient different from the visible target cannot be retagged onto it.");
         Reset(); Observe(24383); UpcomingPositionalHintService.Report(PositionalDirection.Flank,24382,3);
         Check(Wire()?[1] == 24383, "An upstream speculative report cannot replace the actual selected GCD.");
+        Reset(); Observe(24383); Observe(10);
+        Check(Wire()?[1] == 24383, "A brief unplanned weave preserves the positional.");
+        UpcomingPositionalHintService.ConfirmGcd(24383, 42);
+        Check(Wire() == null && UpcomingPositionalHintService.GetMovementPositional(2) == PositionalDirection.None,
+            "Confirmation consumes both the movement and display hint.");
+        Observe(24383);
+        Check(Wire() == null, "A stale immediate preview cannot restore a consumed action.");
+        Observe(24382);
+        UpcomingPositionalHintService.ConfirmGcd(24383,42);
+        Check(Wire()?[1] == 24382, "A new follow-up survives duplicate confirmation.");
+        UpcomingPositionalHintService.ConfirmGcd(24373,43);
+        Check(Wire() == null, "A different GCD supersedes the plan.");
+        Check(AccordDiagnostics.DiagnosticLog.Messages.Any(x=>x.Contains("consumed")) &&
+            AccordDiagnostics.DiagnosticLog.Messages.Any(x=>x.Contains("superseded")), "Log both confirmation paths.");
+        var window = new PositionalWindow();
+        for (int t=0;t<3000;t+=100)
+            Check(window.Select(t,1,39,2,24383,3000),"Keep the prediction within one turn.");
+        Check(window.Remaining(2960)==40 && !window.Select(3000,1,39,2,24383,3000) &&
+            !window.Select(3100,1,39,2,24383,3000),"Continuous icon refreshes cannot move the deadline.");
+        window.Confirm(24373,19,3100);
+        Check(window.Select(3110,1,39,2,24383,3000),"GCD progression permits a new plan.");
+        Reset(); Observe(24383); Thread.Sleep(300); Observe(10); Thread.Sleep(230);
+        Check(Wire() is null, "An unplanned weave cannot renew the stale positional.");
+        Reset(); Observe(24383); Observe(10); TrueNorth=true;
+        Check(Wire() is null, "Weave continuity respects True North.");
         var state=new PositionalSelection();
         Check(state.Observe(100,1,39,2,true,true,3000), "Track active AoE.");
         Check(!state.Observe(101,1,39,2,false,false,0), "Ignore a competing passive ST refresh.");
@@ -164,3 +190,12 @@ namespace WrathCombo.Data
     internal sealed class Category {internal uint RowId;}
 }
 internal static class RoleActions {internal static class Melee {internal static class Buffs {internal const uint TrueNorth=1250;}}}
+
+namespace AccordDiagnostics
+{
+    internal static class DiagnosticLog
+    {
+        internal static List<string> Messages = new();
+        internal static void Event(string name, Func<object?> data) => Messages.Add(name + data());
+    }
+}

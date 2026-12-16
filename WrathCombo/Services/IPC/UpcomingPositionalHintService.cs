@@ -23,6 +23,7 @@ internal static class UpcomingPositionalHintService
     private static ulong selectedTarget, selectedPlayer;
     private static uint selectedJob, selectedGcd;
     private static long selectedAt;
+    private static readonly PositionalWindow window = new();
 
     internal static ICallGateProvider<object> OnUpcomingPositionalHintProvider { get; } =
         Svc.PluginInterface.GetIpcProvider<object>("OnUpcomingPositionalHint");
@@ -30,14 +31,33 @@ internal static class UpcomingPositionalHintService
     internal static void Reset()
     {
         selection.Reset();
+        window.Reset();
         selectedTarget = selectedPlayer = 0;
         selectedJob = selectedGcd = 0;
-        ClearHint();
+        ClearHint("reset");
     }
 
-    private static void ClearHint()
+    internal static void ConfirmGcd(uint action, uint sequence)
+    {
+        if (!window.Confirm(action, sequence, Environment.TickCount64)) return;
+        selectedGcd = 0;
+        ClearHint(_current.ActionId == action ? "consumed" : "superseded", action);
+    }
+
+    private static void Trace(string reason, PositionalHintSnapshot snapshot, uint action = 0)
+    {
+        AccordDiagnostics.DiagnosticLog.Event("Positional.Hint", () => new
+        {
+            Reason = reason, snapshot.ActionId, snapshot.TargetObjectId, snapshot.Direction,
+            snapshot.IsSatisfied, snapshot.CurrentAngle, Action = action, Automatic = SelectionRuntime.Automatic,
+            Press = SelectionRuntime.HandlingPress
+        });
+    }
+
+    private static void ClearHint(string reason, uint action = 0)
     {
         if (_current.Direction == PositionalDirection.None) return;
+        Trace(reason, _current, action);
         _current = default;
         OnUpcomingPositionalHintProvider.SendMessage();
     }
@@ -53,18 +73,38 @@ internal static class UpcomingPositionalHintService
             SelectionRuntime.EvaluationTarget?.GameObjectId ?? CustomComboFunctions.CurrentTarget?.GameObjectId ?? 0;
         long now = Environment.TickCount64;
         bool active = SelectionRuntime.Automatic || SelectionRuntime.HandlingPress;
-        long hold = SelectionRuntime.Automatic ? 500 : (long)(Math.Max(CustomComboFunctions.GCDTotal, 2.5f) * 1000) + 500;
+        long horizon = (long)(Math.Max(CustomComboFunctions.GCDTotal, 2.5f) * 1000) + 500;
+        long hold = SelectionRuntime.Automatic ? 500 : horizon;
         if (!selection.Observe(now, Player.Object!.GameObjectId, (uint)Player.Job, target, area, active, hold)) return;
+        uint gcd = 0;
+        if (result < All.SingleTargetDPS && Data.ActionWatching.ActionSheet.TryGetValue(result, out var row))
+        {
+            if (row.ActionCategory.RowId is 2 or 3) gcd = result;
+            else
+            {
+                gcd = decision?.PlannedGcd ?? SelectionRuntime.PlannedGcd;
+                // An unplanned weave can bridge a short gap but cannot renew the previous GCD.
+                if (gcd == 0 && selectedGcd != 0 && row.ActionCategory.RowId == 4 && selectedTarget == target &&
+                    now - selectedAt < 500 && ActionRoutes.Allowed(selectedGcd) && RefreshLiveFields()) return;
+            }
+        }
         selectedTarget = target;
         selectedPlayer = Player.Object.GameObjectId;
         selectedJob = (uint)Player.Job;
         selectedAt = now;
         selectedGcd = 0;
-        if (result < All.SingleTargetDPS && Data.ActionWatching.ActionSheet.TryGetValue(result, out var row))
-            selectedGcd = row.ActionCategory.RowId is 2 or 3 ? result : decision?.PlannedGcd ?? SelectionRuntime.PlannedGcd;
-        if (!ActionRoutes.Allowed(selectedGcd)) selectedGcd = 0;
-        var direction = PositionalSelection.Direction(Options.Job, selectedGcd);
-        if (direction == PositionalDirection.None) { ClearHint(); return; }
+        var direction = PositionalSelection.Direction(Options.Job, gcd);
+        if (direction == PositionalDirection.None || !ActionRoutes.Allowed(gcd))
+        {
+            ClearHint(gcd == 0 ? "no-plan" : direction == PositionalDirection.None ? "non-positional" : "excluded", gcd);
+            return;
+        }
+        if (!window.Select(now, selectedPlayer, selectedJob, target, gcd, horizon))
+        {
+            ClearHint("prediction-ended", gcd);
+            return;
+        }
+        selectedGcd = gcd;
         Report(direction, selectedGcd, 1);
     }
 
@@ -74,7 +114,9 @@ internal static class UpcomingPositionalHintService
     {
         if (!RefreshLiveFields()) return null;
         // Consumers polling the gate do not renew the underlying prediction.
-        return (_current with { ExpiresInMs = Math.Max(0, 500 - (int)(Environment.TickCount64 - selectedAt)) }).ToWire();
+        long now = Environment.TickCount64;
+        int remaining = Math.Min(window.Remaining(now), 500 - (int)(now - selectedAt));
+        return remaining > 0 ? (_current with { ExpiresInMs = remaining }).ToWire() : null;
     }
 
     internal static PositionalDirection GetMovementPositional(ulong targetId) =>
@@ -85,7 +127,7 @@ internal static class UpcomingPositionalHintService
     internal static void Report(PositionalDirection direction, uint actionId, int gcdsUntil)
     {
         if (gcdsUntil != 1 || actionId != selectedGcd || direction != PositionalSelection.Direction(Options.Job, selectedGcd)) return;
-        if (!TryGetTarget(out var target)) { ClearHint(); return; }
+        if (!TryGetTarget(out var target, out var reason)) { ClearHint(reason); return; }
         var angle = (byte)CustomComboFunctions.AngleToTarget(target!);
         var next = new PositionalHintSnapshot
         {
@@ -95,28 +137,38 @@ internal static class UpcomingPositionalHintService
         };
         bool changed = next.Direction != _current.Direction || next.ActionId != _current.ActionId ||
             next.TargetObjectId != _current.TargetObjectId || next.CurrentAngle != _current.CurrentAngle || next.IsSatisfied != _current.IsSatisfied;
+        if (changed) Trace(_current.Direction == PositionalDirection.None ? "selected" :
+            next.ActionId != _current.ActionId || next.TargetObjectId != _current.TargetObjectId ? "replaced" : "facing", next);
         _current = next;
         if (changed) OnUpcomingPositionalHintProvider.SendMessage();
     }
 
-    private static bool TryGetTarget(out IBattleChara? target)
+    private static bool TryGetTarget(out IBattleChara? target, out string reason)
     {
         target = CustomComboFunctions.CurrentTarget;
-        return Player.Available && !Player.IsDead && !CustomComboFunctions.InPvP() && Player.Object?.GameObjectId == selectedPlayer &&
-            target is { IsDead: false, IsTargetable: true } && target.GameObjectId == selectedTarget &&
-            (uint)Player.Job == selectedJob && selection.Fresh(Environment.TickCount64, selectedPlayer, selectedJob, selectedTarget) &&
-            CustomComboFunctions.TargetNeedsPositionals(target) && Player.Object?.HasStatus(RoleActions.Melee.Buffs.TrueNorth) != true;
+        reason = !Player.Available || Player.IsDead || Player.Object?.GameObjectId != selectedPlayer ? "player" :
+            CustomComboFunctions.InPvP() ? "pvp" :
+            (uint)Player.Job != selectedJob ? "job" :
+            target is not { IsDead: false, IsTargetable: true } ? "target-lost" :
+            target.GameObjectId != selectedTarget ? "target-changed" :
+            !selection.Fresh(Environment.TickCount64, selectedPlayer, selectedJob, selectedTarget) ? "expired" :
+            !CustomComboFunctions.TargetNeedsPositionals(target) ? "omnidirectional" :
+            Player.Object?.HasStatus(RoleActions.Melee.Buffs.TrueNorth) == true ? "true-north" : "";
+        return reason.Length == 0;
     }
 
     private static bool RefreshLiveFields()
     {
         if (_current.Direction == PositionalDirection.None) return false;
-        if (!TryGetTarget(out var target)) { ClearHint(); return false; }
+        long now = Environment.TickCount64;
+        if (now - selectedAt >= 500 || window.Remaining(now) == 0) { ClearHint("expired"); return false; }
+        if (!TryGetTarget(out var target, out var reason)) { ClearHint(reason); return false; }
         var angle = (byte)CustomComboFunctions.AngleToTarget(target!);
         bool satisfied = angle == RequiredAngle(_current.Direction);
         if (_current.CurrentAngle != angle || _current.IsSatisfied != satisfied)
         {
             _current = _current with { CurrentAngle = angle, IsSatisfied = satisfied };
+            Trace("facing", _current);
             OnUpcomingPositionalHintProvider.SendMessage();
         }
         return true;

@@ -390,6 +390,8 @@ public static class ActionWatching
                 Engine.PvPIntentRouting.Confirm(actionId, header->SourceSequence);
                 Engine.IntentRouting.ConfirmAction(actionId);
                 Engine.PveIntentRouting.Confirm(actionId);
+                if (ActionSheet.TryGetValue(actionId, out var positionalRow) && positionalRow.ActionCategory.RowId is 2 or 3)
+                    global::WrathCombo.Services.IPC.UpcomingPositionalHintService.ConfirmGcd(actionId, header->GlobalSequence);
                 NIN.ConfirmTestingMudra(actionId);
                 BST.ConfirmTestingFinisher(actionId, numTargets > 0 ? targetEntityIds[0].Id : 0);
                 if ((Engine.ExperimentalSelection.ActiveDrg || Engine.ExperimentalSelection.ActiveHealer || Engine.ExperimentalSelection.ActivePreparedAction) &&

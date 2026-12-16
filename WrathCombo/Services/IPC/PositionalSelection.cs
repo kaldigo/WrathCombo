@@ -48,3 +48,46 @@ internal sealed class PositionalSelection
         _ => PositionalDirection.None,
     };
 }
+
+// A repeated icon preview is evidence of freshness, not a new turn.
+internal sealed class PositionalWindow
+{
+    private (ulong Player, uint Job, ulong Target, uint Action) key;
+    private long deadline, lastPreview, consumedUntil;
+    private uint consumed;
+    private uint? sequence;
+
+    internal void Reset()
+    {
+        key = default;
+        deadline = lastPreview = consumedUntil = 0;
+        consumed = 0;
+        sequence = null;
+    }
+
+    internal bool Confirm(uint action, uint source, long now)
+    {
+        if (source != 0 && sequence == source) return false;
+        sequence = source;
+        consumed = action;
+        consumedUntil = now + 500;
+        key = default;
+        deadline = 0;
+        return true;
+    }
+
+    internal bool Select(long now, ulong self, uint job, ulong target, uint action, long window)
+    {
+        if (action == consumed && now < consumedUntil) return false;
+        var next = (self, job, target, action);
+        if (next != key || now - lastPreview >= 500)
+        {
+            key = next;
+            deadline = now + window;
+        }
+        lastPreview = now;
+        return now < deadline;
+    }
+
+    internal int Remaining(long now) => (int)System.Math.Clamp(deadline - now, 0, 500);
+}
