@@ -71,6 +71,7 @@ internal static unsafe partial class PvpMatch
         if (key != context)
         {
             context = key;
+            execution.ClearRetry();
             history.Clear(); guards.Clear(); units.Clear();
             sticky = ownTarget = candidate = 0;
             refresh = guardUntil = manualUntil = nextAttempt = stickyUntil = 0;
@@ -167,6 +168,7 @@ internal static unsafe partial class PvpMatch
     internal static void Manual(uint action)
     {
         if (SelectionRuntime.Automatic || !Active || !Player.Available) return;
+        execution.ClearRetry();
         manualUntil = Environment.TickCount64 + (action == PvPCommon.Guard ? 550 : 350);
     }
     internal static void Sent(uint action,ulong target)
@@ -183,7 +185,7 @@ internal static unsafe partial class PvpMatch
 
     internal static bool AllowEngage()
     {
-        if (!PvPIntentRouting.DamageInput || !Active) return true;
+        if (!SelectionRuntime.Automatic || !PvPIntentRouting.DamageInput || !Active) return true;
         return units.TryGetValue(SelectionRuntime.EvaluationTarget?.GameObjectId ?? Svc.Targets.Target?.GameObjectId ?? 0,out var u)
             && !u.Guarded && PvpMatchPolicy.Commit(Mode,Vector3.Distance(Player.Position,u.Position),u.Exposure,threat,false);
     }

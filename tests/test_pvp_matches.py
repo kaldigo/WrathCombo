@@ -8,18 +8,41 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
 class MatchTests(unittest.TestCase):
+    def test_job_movement_and_threshold_wiring(self):
+        import re
+        root = ROOT / "WrathCombo"
+        jobs = [p for p in (root / "Combos/PvP").glob("*.cs") if p.stem.lower().endswith("pvp")]
+        self.assertGreaterEqual(len(jobs), 21)
+        keys = dict(pair for p in jobs for pair in re.findall(
+            r'(\w+)\s*=\s*new\("([^"]+)"', p.read_text(encoding="utf-8-sig")))
+        policy = (root / "Engine/Selection/PvpMatchPolicy.cs").read_text()
+        for setting in ("DNCPvP_WaltzThreshold", "RPRPvP_ArcaneCircleThreshold",
+                        "BRDPvP_HarmonicArrowCharges", "DRGPvP_LOTD_Duration"):
+            self.assertIn(f'"{keys[setting]}"', policy)
+        dancer = (root / "Combos/PvP/DNCPVP.cs").read_text(encoding="utf-8-sig")
+        self.assertLess(dancer.index("return OriginalHook(CuringWaltz)"), dancer.index("PvpActionPolicy.Earned"))
+        self.assertLess(dancer.index("PvpActionPolicy.Earned"), dancer.index("PvpMatch.DancerDash"))
+        self.assertLess(dancer.index("PvpMatch.DancerDash"), dancer.index("return HoningDance;"))
+        execution = (root / "Engine/PvpExecution.cs").read_text()
+        self.assertIn("if (!SelectionRuntime.Automatic || !Active) return true;", execution)
+        self.assertIn("SafeLanding(u,true)", execution)
+        self.assertIn("execution.CanRun(DisplayActive)", execution)
+
     def test_match_replays(self):
         with tempfile.TemporaryDirectory() as folder:
             path = pathlib.Path(folder)
             (path / "Match.csproj").write_text("""<Project Sdk="Microsoft.NET.Sdk">
 <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework></PropertyGroup>
 </Project>""")
+            (path / "Movement.cs").write_bytes((ROOT / "WrathCombo/Engine/Selection/PvpActionPolicy.cs").read_bytes())
             (path / "Policy.cs").write_bytes((ROOT / "WrathCombo/Engine/Selection/PvpMatchPolicy.cs").read_bytes())
             (path / "Program.cs").write_text("""
 using System;
 using WrathCombo.Engine.Selection;
 using static WrathCombo.Engine.Selection.PvpMatchPolicy;
 using static WrathCombo.Engine.Selection.MatchMode;
+using static WrathCombo.Engine.Selection.PvpActionPolicy;
+using System.Numerics;
 static void Check(bool ok,string scenario) { if(!ok) throw new Exception(scenario); }
 foreach(uint map in new uint[]{376,431,554,888,1273,1313}) Check(Mode(map)==Frontline,"FL map");
 foreach(uint map in new uint[]{1032,1033,1034,1058,1059,1060,1116,1117,1138,1139,1293,1294,1357,1358})
@@ -60,6 +83,49 @@ Check(Score(Conflict,target with {Focus=2})>Score(Conflict,target with {Hits=3})
 Check(Score(Frontline,target with {Focus=2})<Score(Frontline,target with {Hits=3}),"FL cluster");
 Check(!CanRetry(4,0,true,false,false) && CanRetry(4,0,true,false,true) && CanRetry(4,0,false,false,false)
     && !CanRetry(4,5,false,true,true) && !CanRetry(null,0,false,true,true),"bounded retry");
+Check(Threshold("DNCWaltzThreshold",0,false)==55 && Threshold("DNCWaltzThreshold",0,true)==75 &&
+    Threshold("DNCWaltzThreshold",43,true)==43,"saved Dancer keys");
+Check(Threshold("RPRPvPArcaneCircleOption",0,false)==55 && Threshold("RPRPvPArcaneCircleOption",0,true)==75 &&
+    Threshold("RPRPvPImmortalStackThreshold",0,true)==0,"Reaper recovery and stack reserve");
+Check(Threshold("DRGPvP_LOTD_Duration",0,false)==2 && Threshold("BRDPvP_HarmonicArrowCharges",0,false)==1 &&
+    Threshold("DRGPvP_LOTD_HPValue",0,true)==0,"floor only invalid values");
+var runner=new MatchExecution();
+Check(runner.CanRun(false),"started");
+Check(!runner.CanRun(true) && runner.CanRun(false),"display blocks only while visible");
+runner.Complete();
+Check(!runner.CanRun(false),"completed despite combat flag");
+runner.Reset();
+Check(runner.CanRun(false),"next match can run");
+runner.Result(29422,10,0,1000,false);
+Check(!runner.Ready(29422,10,0,1100) && runner.Ready(29422,11,0,1100) && runner.Ready(29422,10,579,1100)
+    && runner.Ready(29711,10,0,1100),"unchanged failures only");
+Check(runner.Ready(29422,10,0,1350),"retry resumes");
+runner.Result(29422,10,0,1350,false);
+Check(!runner.Ready(29422,10,0,2000),"repeat backs off");
+runner.Result(29422,10,0,2100,true);
+Check(runner.Ready(29422,10,0,2101),"accepted resets delay");
+int calls=0;
+for(int i=0;i<76;i++) {
+ long now=i*120;
+ if(!runner.Ready(29422,10,0,now)) continue;
+ calls++;
+ runner.Result(29422,10,0,now,false);
+}
+Check(calls>1 && calls<=9,"repeated rejection stays bounded");
+runner.ClearRetry();
+Check(runner.Ready(29422,10,0,9100),"manual priority resets delay");
+Check(Destination(Vector3.Zero,new(0,0,14),0,false,out var to) && to==new Vector3(0,0,10),"En Avant facing");
+Check(!Destination(Vector3.Zero,new(0,0,14),MathF.PI,false,out _),"avoid leaving attack range");
+Check(Destination(Vector3.Zero,new(5,0,0),0,true,out var back) && back==new Vector3(-15,0,0),"Displacement away from target");
+Check(!Destination(Vector3.Zero,Vector3.Zero,0,true,out _),"ambiguous backstep");
+Check(!Landing(Frontline,0,4,5,false) && Landing(Frontline,4,1,2,true) &&
+      Landing(Conflict,0,2,2,false) && !Landing(Frontline,0,2,2,false),"mode pressure");
+Check(SpendDash(2,0,false,false,false) && !SpendDash(1,0,false,false,false) &&
+    SpendDash(1,0,false,false,true) && SpendDash(1,0,false,true,false) &&
+    !SpendDash(1,1,false,true,true) && !SpendDash(4,0,true,true,true),"charges, burst and proc protection");
+Check(Earned(true,true,true,true)==41472 && Earned(false,true,true,true)==29420 &&
+    Earned(false,false,true,true)==29419 && Earned(false,false,false,true)==29418 &&
+    Earned(false,false,false,false)==0,"Dancer enhanced priority");
 var timer=System.Diagnostics.Stopwatch.StartNew();
 double total=0;
 for(int frame=0;frame<10000;frame++)

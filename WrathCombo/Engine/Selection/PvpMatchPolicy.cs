@@ -42,11 +42,13 @@ internal static class PvpMatchPolicy
                 "SCHPvP_AdloThreshold" or "SGEPvP_KardiaThreshold" => 72,
             "EmergencyGuardThreshold" => pressure ? 50 : 30,
             "PurifyMPThreshold" => Cost,
-            "NINPvP_Meisui_ST" or "NINPvP_Meisui_AoE" or "DNCPvP_WaltzThreshold" or "RPRPvP_ArcaneCircleThreshold" or
+            "NINPvP_Meisui_ST" or "NINPvP_Meisui_AoE" or "DNCWaltzThreshold" or "RPRPvPArcaneCircleOption" or
                 "GNBPvP_CorundumThreshold" or "SMNPvP_RadiantAegisThreshold" or "SAMPvP_Chiten_PlayerHP" or
                 "RDMPvP_Forte_PlayerHP" or "PCTPvP_TemperaHP" or "BLMPvP_ElementalWeave_PlayerHP" or
                 "WARPvP_RampartThreshold" or "PLDPvP_RampartThreshold" or "DRKPvP_RampartThreshold" or
                 "GNBPvP_RampartThreshold" => pressure ? 75 : 55,
+            "BRDPvP_HarmonicArrowCharges" => 1,
+            "DRGPvP_LOTD_Duration" => 2,
             "ShadowbringerThreshold" => 55,
             "GNBPvP_BlastingZoneThreshold" or "DRGPvP_CS_HP_Threshold" => 50,
             _ when key.EndsWith("PvP_SmiteThreshold",StringComparison.Ordinal) => 32,

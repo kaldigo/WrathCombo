@@ -939,8 +939,15 @@ public static class ActionWatching
 
                 Svc.Log.Verbose($"[FinalUse] Target changed is {changed}. Using {actionId.ActionName()} ({actionId}) -> {replacedWith.ActionName()} ({replacedWith}) on {(changed ? targetId.GetObject()?.Name : originalTargetId.GetObject()?.Name)} ({(changed ? targetId : originalTargetId):X})");
                 if (!changed) targetId = originalTargetId;
+                if (!Engine.PvpMatch.MaySubmit(replacedWith,targetId,out var pvpStatus))
+                {
+                    Service.ActionReplacer.EnableActionReplacingIfRequired();
+                    return false;
+                }
                 var hookResult = UseActionHook.Original(actionManager, actionType, actionId, targetId, extraParam, mode, comboRouteId, outOptAreaTargeted);
                 submitted = hookResult;
+                Engine.PvpMatch.RecordAttempt(replacedWith,targetId,pvpStatus,
+                    hookResult || actionManager->ActionQueued || selectionPress.SentAction != 0);
 
                 Service.ActionReplacer.EnableActionReplacingIfRequired();
 
@@ -1004,7 +1011,9 @@ public static class ActionWatching
                     Action = actionId, Resolved = dispatchedAction, Target = targetId,
                     Conditions = Svc.Condition.AsReadOnlySet().Select(flag => flag.ToString()).ToArray(),
                     AnimationLock = actionManager->AnimationLock, Cast = actionManager->CastActionId, Queued = actionManager->QueuedActionId,
-                    GameStatus = actionId < 1000000 ? (uint?)actionManager->GetActionStatus(actionType, actionId, targetId) : null
+                    GameStatus = dispatchedAction is > 0 and < 1000000 && Svc.ClientState.IsPvP
+                        ? (uint?)actionManager->GetActionStatus(actionType, dispatchedAction, targetId)
+                        : actionId < 1000000 ? (uint?)actionManager->GetActionStatus(actionType, actionId, targetId) : null
                 });
             if (accepted && mode != ActionManager.UseActionMode.Queue)
             {

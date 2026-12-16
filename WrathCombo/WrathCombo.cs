@@ -254,6 +254,8 @@ public sealed partial class WrathCombo : IDalamudPlugin
 
         Svc.Framework.Update += OnFrameworkUpdate;
         Svc.ClientState.TerritoryChanged += ClientState_TerritoryChanged;
+        Svc.DutyState.DutyCompleted += Engine.PvpMatch.DutyCompleted;
+        Svc.DutyState.DutyStarted += Engine.PvpMatch.DutyStarted;
         Svc.Toasts.ErrorToast += OnErrorToast;
 
         CustomComboFunctions.TimerSetup();
@@ -327,6 +329,7 @@ public sealed partial class WrathCombo : IDalamudPlugin
     private void ClientState_TerritoryChanged(uint territoryId)
     {
         ContentCheck.InvalidatePvP();
+        Engine.PvpMatch.ResetExecution();
         fateStance.Reset();
         Engine.IntentRouting.Reset();
         UpdateCaches(false, true, false);
@@ -488,6 +491,8 @@ public sealed partial class WrathCombo : IDalamudPlugin
         Configuration.ConfigChanged -= DebugFile.LoggingConfigChanges;
         Svc.Framework.Update -= OnFrameworkUpdate;
         Svc.ClientState.TerritoryChanged -= ClientState_TerritoryChanged;
+        Svc.DutyState.DutyCompleted -= Engine.PvpMatch.DutyCompleted;
+        Svc.DutyState.DutyStarted -= Engine.PvpMatch.DutyStarted;
         Svc.PluginInterface.UiBuilder.OpenConfigUi -= OnOpenConfigUi;
         Svc.PluginInterface.UiBuilder.Draw -= DrawUI;
 

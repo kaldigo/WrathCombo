@@ -14,6 +14,33 @@ namespace WrathCombo.Engine;
 
 internal static unsafe partial class PvpMatch
 {
+    private static readonly MatchExecution execution=new();
+    private static bool DisplayActive => Svc.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.PvPDisplayActive];
+    internal static void ResetExecution() => execution.Reset();
+    internal static void DutyStarted(Dalamud.Game.DutyState.IDutyStateEventArgs args) => ResetExecution();
+    internal static void DutyCompleted(Dalamud.Game.DutyState.IDutyStateEventArgs args)
+    {
+        if (args.TerritoryType.RowId==Svc.ClientState.TerritoryType && Mode!=MatchMode.None) execution.Complete();
+    }
+
+    internal static bool MaySubmit(uint action,ulong target,out uint status)
+    {
+        status=0;
+        if (!SelectionRuntime.Automatic || !Active) return true;
+        if (!execution.CanRun(DisplayActive)) return DiagnosticLog.Reject("PvP results active");
+        status=ActionManager.Instance()->GetActionStatus(ActionType.Action,action,target,
+            checkRecastActive:false,checkCastingActive:false);
+        if (execution.Ready(action,target,status,Environment.TickCount64)) return true;
+        return DiagnosticLog.Reject("PvP unchanged rejection retry delay");
+    }
+
+    internal static void RecordAttempt(uint action,ulong target,uint status,bool accepted)
+    {
+        if (!SelectionRuntime.Automatic || !Active) return;
+        execution.Result(action,target,status,Environment.TickCount64,accepted);
+        DiagnosticLog.Event("PvP.Submission",()=>new {action,target,status,accepted});
+    }
+
     private static ulong excluded, candidate;
     private static bool deliberate;
     private static long acquired;
@@ -112,15 +139,17 @@ internal static unsafe partial class PvpMatch
         bool dash = preset is Preset.PLDPvP_Intervene or Preset.WARPvP_BurstMode_Onslaught or Preset.DRKPvP_Plunge or
             Preset.GNBPvP_RoughDivide or Preset.WHMPvP_Seraph_Strike or Preset.MNKPvP_Burst_Thunderclap or
             Preset.DRGPvP_HighJump or Preset.SAMPvP_Soten or Preset.VPRPvP_Slither or Preset.SMNPvP_BurstMode_CrimsonCyclone or
-            Preset.RDMPvP_Corps or Preset.RDMPvP_Displacement or Preset.DNCPvP_BurstMode_Dash;
+            Preset.RDMPvP_Corps or Preset.RDMPvP_Displacement;
         bool starter = preset is Preset.MCHPvP_BurstMode_Wildfire or Preset.SCHPvP_ChainStratagem or
             Preset.RPRPvP_Burst_ArcaneCircle or Preset.NINPvP_ST_Bunshin or Preset.NINPvP_AoE_Bunshin or
             Preset.PLDPvP_Imperator or Preset.SAMPvP_Meikyo or Preset.MNKPvP_Burst_RisingPhoenix;
+        if (!SelectionRuntime.Automatic) dash=false;
         if(!dash && !starter) return null;
         if(!units.TryGetValue(SelectionRuntime.EvaluationTarget?.GameObjectId ?? Svc.Targets.Target?.GameObjectId ?? 0,out var u))
             return dash ? false : null;
-        if(dash && (u.Guarded || !PvpMatchPolicy.Commit(Mode,Vector3.Distance(Player.Position,u.Position),u.Exposure,threat,false) ||
-            SelectionRuntime.Automatic && preset is Preset.RDMPvP_Displacement or Preset.DNCPvP_BurstMode_Dash)) return false;
+        if (dash && (u.Guarded || !(preset==Preset.RDMPvP_Displacement
+            ? SafeLanding(u,true)
+            : PvpMatchPolicy.Commit(Mode,Vector3.Distance(Player.Position,u.Position),u.Exposure,threat,false)))) return false;
         if(starter && (u.Guarded || Environment.TickCount64-acquired<1800 &&
             !PvpMatchPolicy.Burst(Mode,u.Health,u.Focus,u.Marked,u.Hits,u.Guarded))) return false;
         return null;
@@ -135,6 +164,7 @@ internal static unsafe partial class PvpMatch
     internal static void Run()
     {
         if (!Active || AutomationOwnership.PvpTerritory!=Svc.ClientState.TerritoryType) return;
+        if (!execution.CanRun(DisplayActive)) { DiagnosticLog.Exit("PvP match ended or results active"); return; }
         Refresh();
         long now=Environment.TickCount64;
         var player=Player.Object!;

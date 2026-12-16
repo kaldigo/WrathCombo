@@ -1,6 +1,7 @@
 using System.Linq;
 using WrathCombo.Core;
 using WrathCombo.Engine;
+using WrathCombo.Engine.Selection;
 using WrathFork.Contract;
 using WrathCombo.Combos.PvE;
 using WrathCombo.CustomComboNS;
@@ -101,6 +102,9 @@ internal static class DNCPvP
                 return acclaimStacks < 4 ? All.Cease :
                     PvPIntentRouting.BoundRelease(actionID, HoningDance, OriginalHook(HoningDance));
 
+            bool managed=PvpMatch.Active && PvPIntentRouting.DamageInput;
+            if (managed && LocalPlayer.HasStatus(Buffs.HoningDance)) return All.Cease;
+
             // Honing Dance Option
             if (IsEnabled(Preset.DNCPvP_BurstMode_Partner) && ActionReady(ClosedPosition) && !LocalPlayer.HasStatus(Buffs.ClosedPosition) & GetPartyMembers().Count > 1)
             {
@@ -110,6 +114,33 @@ internal static class DNCPvP
                     .Where(p => p != null && p.IsNotThePlayer() && !p.IsDead && p.IsTargetable && p.CanUseOn(ClosedPosition))
                     .OrderByDescending(p => p == CurrentTarget).FirstOrDefault();
                 if (partner != null) return ClosedPosition.Retarget(actionID, partner);
+            }
+
+            if (managed)
+            {
+                if (canWeave && IsEnabled(Preset.DNCPvP_BurstMode_CuringWaltz) && curingWaltzReady &&
+                    (HP<=DNCPvP_WaltzThreshold || GetPartyMembers().Any(p=>p.GameObject is {} ally &&
+                     !ally.IsDead && GetTargetHPPercent(ally)<=DNCPvP_WaltzThreshold && GetTargetDistance(ally)<=3)))
+                    return OriginalHook(CuringWaltz);
+
+                bool primed=LocalPlayer.HasStatus(Buffs.FlourishingSaberDance);
+                bool empowered=LocalPlayer.HasStatus(Buffs.EnAvant);
+                if (HasTarget() && !enemyGuarded)
+                {
+                    if (canWeave && Options.Enabled(Feature.PvPDncFanInitiation) && ActionReady(FanDance) &&
+                        InActionRange(FanDance)) return OriginalHook(FanDance);
+
+                    uint earned=PvpActionPolicy.Earned(
+                        primed && LocalPlayer.HasStatus(Buffs.SoloStep) && ActionReady(DanceOfTheDawn),
+                        primed && ActionReady(SaberDance),
+                        empowered && ActionReady(Fountainfall), empowered && ActionReady(ReverseCascade));
+                    if (earned!=0 && InActionRange(earned)) return earned;
+
+                    if (canWeave && IsEnabled(Preset.DNCPvP_BurstMode_Dash) && ActionReady(EnAvant) &&
+                        PvpMatch.DancerDash(GetRemainingCharges(EnAvant),DNCPvP_EnAvantCharges,
+                            primed || empowered, LocalPlayer.HasStatus(Buffs.Bladecatcher)))
+                        return EnAvant;
+                }
             }
 
             if (IsEnabled(Preset.DNCPvP_Eagle) && PvPPhysRanged.CanEagleEyeShot() && (PvPCommon.TargetImmuneToDamage() || GetTargetHPPercent() <= DNCPvP_EagleThreshold))
@@ -124,7 +155,7 @@ internal static class DNCPvP
                     return HoningDance;
             }
 
-            if (canWeave)
+            if (!managed && canWeave)
             {
                 // Curing Waltz Option
                 if (IsEnabled(Preset.DNCPvP_BurstMode_CuringWaltz) && curingWaltzReady && (HP <= DNCPvP_WaltzThreshold ||
