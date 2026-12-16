@@ -258,6 +258,7 @@ public static class ActionWatching
                 targets.Add((targetEntityIds[i], effectBlocks[i]));
             }
 
+            Engine.PvpMatch.Effect(casterEntityId,actionId);
             AccordDiagnostics.DiagnosticLog.Event("Server.Effect", () => new { Actor = casterEntityId, Action = actionId, Type = actionType.ToString(), Sequence = header->GlobalSequence, SourceSequence = header->SourceSequence,
                 Targets = targets.Select(t => new { Id = t.id, Effects = t.effects.Select(e => new { e.Type, e.Value, e.Param0, e.Param1, e.Param2,
                     e.Param3, e.Param4, e.DamageHealValue, e.AtSource }).ToArray() }).ToArray() });
@@ -488,6 +489,7 @@ public static class ActionWatching
     {
         if (actionType == ActionType.Action) Engine.SelectionRuntime.ObserveSend(actionId, sequence);
         Engine.TestingApi.ObserveNormalSend(actionId);
+        Engine.PvpMatch.Sent(actionId,targetObjectId);
         AccordDiagnostics.DiagnosticLog.Event("Native.Send", () => new { Action = actionId, Type = actionType.ToString(), Target = targetObjectId, SourceSequence = sequence });
         Engine.TestingApi.Observe("Send:" + actionType, 0, actionId, targetObjectId);
         try
@@ -716,6 +718,7 @@ public static class ActionWatching
         }
         // A changed/cleared native queue no longer belongs to RSR.
         externalQueue.Validate(actionManager->ActionQueued, actionManager->QueuedActionId, actionManager->QueuedTargetId);
+        if (mode == ActionManager.UseActionMode.None && !Engine.AutomationOwnership.ExternalAction) Engine.PvpMatch.Manual(actionId);
         using var selectionPress = Engine.SelectionRuntime.BeginPress(mode == ActionManager.UseActionMode.Queue, actionId);
         bool replayRaise = mode == ActionManager.UseActionMode.Queue &&
             raiseQueue.Matches((uint)actionType, actionId, targetId, Environment.TickCount64);

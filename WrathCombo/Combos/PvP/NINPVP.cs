@@ -195,7 +195,7 @@ internal static class NINPvP
                 _ when area => (GokaMekkyaku, Debuffs.SealedGokaMekkyaku, ranged),
                 _ => (ForkedRaiju, Debuffs.SealedForkedRaiju, bunshin)
             };
-            if (!eligible || !UsableMudra(action, seal)) continue;
+            if (!eligible || action == ForkedRaiju && !Engine.PvpMatch.AllowEngage() || !UsableMudra(action, seal)) continue;
             best = action;
             rank = order;
         }
@@ -295,7 +295,7 @@ internal static class NINPvP
             if (mudraMode)
                 return Engine.PvPIntentRouting.Active ? PvE.All.Cease : ForkedRaiju;
 
-            if (ActionReady(FleetingRaiju))
+            if (Engine.PvpMatch.AllowEngage() && ActionReady(FleetingRaiju))
                 return FleetingRaiju;
 
             if (LocalPlayer.HasStatus(Buffs.ZeshoMeppoReady))

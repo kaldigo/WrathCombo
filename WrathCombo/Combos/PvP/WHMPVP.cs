@@ -85,6 +85,26 @@ internal static class WHMPvP
             if (!CustomActionHelper.OneButtonRotationChecker(actionID, CustomActionType.SingleTargetDPS, Glare))
                 return actionID;
 
+            if (Engine.PvpMatch.Active && Engine.PvPIntentRouting.Active && Engine.PvpAllySelection.Active &&
+                IsEnabled(Preset.WHMPvP_Burst_Heals) && !LocalPlayer.HasStatus(Buffs.SacredSight))
+            {
+                bool Eligible(IBattleChara ally) => GetTargetHPPercent(ally) <= WHMPvP_Burst_HealsThreshold;
+                uint Heal(uint action)
+                {
+                    var ally = Engine.PvpAllySelection.Resolve(action, Eligible);
+                    return ally != null && ActionReadyForTarget(action,ally.GameObjectId)
+                        ? Engine.PvpAllySelection.Publish(actionID,action,ally,"White Mage pressured ally") : 0;
+                }
+                if (CanWeave() && ActionReady(Aquaveil))
+                {
+                    uint cleanse=Engine.PvpMatch.Cleanse(actionID,Aquaveil,true);
+                    if (cleanse!=0) return cleanse;
+                }
+                if (LocalPlayer.HasStatus(Buffs.Cure3Ready) && Heal(Cure3) is var cure && cure!=0) return cure;
+                if (CanWeave() && Heal(Aquaveil) is var shield && shield!=0) return shield;
+                if (Heal(Cure2) is var recovery && recovery!=0) return recovery;
+            }
+
             if (!PvPCommon.TargetImmuneToDamage())
             {
                 //Limit break, with health slider
@@ -112,7 +132,7 @@ internal static class WHMPvP
                 if (IsEnabled(Preset.WHMPvP_Afflatus_Misery) && IsOffCooldown(AfflatusMisery))
                     return AfflatusMisery;
             }
-            if (IsEnabled(Preset.WHMPvP_Burst_Heals) && !LocalPlayer.HasStatus(Buffs.SacredSight))
+            if (!(Engine.PvpMatch.Active && Engine.PvPIntentRouting.Active && Engine.PvpAllySelection.Active) && IsEnabled(Preset.WHMPvP_Burst_Heals) && !LocalPlayer.HasStatus(Buffs.SacredSight))
             {
                 IGameObject? healTarget = WHMPvP_Burst_HealsRetarget ? SimpleTarget.Stack.AllyToHealPVP : SimpleTarget.Stack.Allies;
                 

@@ -96,10 +96,19 @@ internal static class SGEPvP
 
             if (IsEnabled(Preset.SGEPvP_BurstMode_KardiaReminder) && !LocalPlayer.HasStatus(Buffs.Kardia, true))
             {
-                if (!Options.Enabled(Feature.PvPSgeKardiaRecipient)) return Kardia;
-                var recipient = SimpleTarget.Stack.AllyToHealPVP;
-                if (recipient != null && !recipient.IsDead && recipient.CanUseOn(Kardia))
-                    return Kardia.Retarget(actionID, recipient);
+                if (PvpMatch.Active && PvPIntentRouting.Active && PvpAllySelection.Active)
+                {
+                    var ally=PvpAllySelection.Resolve(Kardia);
+                    if (ally!=null && ActionReadyForTarget(Kardia,ally.GameObjectId))
+                        return PvpAllySelection.Publish(actionID,Kardia,ally,"Kardia on eligible ally");
+                }
+                else
+                {
+                    if (!Options.Enabled(Feature.PvPSgeKardiaRecipient)) return Kardia;
+                    var recipient = SimpleTarget.Stack.AllyToHealPVP;
+                    if (recipient != null && !recipient.IsDead && recipient.CanUseOn(Kardia))
+                        return Kardia.Retarget(actionID, recipient);
+                }
             }
 
             if(PvPIntentRouting.Active && IsEnabled(Preset.SGEPvP_BurstMode_Pneuma) && ActionReady(Pneuma))return Pneuma;

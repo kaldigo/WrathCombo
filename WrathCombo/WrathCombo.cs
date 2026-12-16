@@ -350,6 +350,7 @@ public sealed partial class WrathCombo : IDalamudPlugin
             SettingsApi.Tick();
             testingApi.Tick();
             Engine.PvPIntentRouting.Tick();
+            Engine.PvpMatch.Tick();
 
             //Hacky workaround to ensure it's always running
             CustomComboFunctions.IsMoving();

@@ -12,8 +12,8 @@ namespace WrathCombo.Combos.PvP;
 
 internal static class PvPCommon
 {
-    const uint RecuperateCost = 2500; // Recuperate MP Cost
-    const uint RecuperateAmount = 15000; // Recuperate Base Heal
+    const uint RecuperateCost = 2000; // Recuperate MP Cost
+    const uint RecuperateAmount = 16000; // Recuperate Base Heal
 
     public const uint
         Teleport = 5,
@@ -87,7 +87,7 @@ internal static class PvPCommon
                     break;
 
                 case Preset.PvP_QuickPurify:
-                    DrawSliderInt(2500, 10000, PurifyMPThreshold, "Do not use Purify below set MP", sliderIncrement:100);
+                    DrawSliderInt(2000, 10000, PurifyMPThreshold, "Do not use Purify below set MP", sliderIncrement:100);
                     DrawPvPStatusMultiChoice(QuickPurifyStatuses);
                     break;
             }

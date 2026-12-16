@@ -60,6 +60,7 @@ static class ActionManager {
 static class Service { public static class Configuration { public static Dictionary<uint,bool> IgnoredNPCs=new(); } }
 static class ExperimentalSelection { public static bool ActiveTargets=true,AutomaticEnemies=true,AcquireEnemy,Fallback; }
 static class SimpleTarget { public static IBattleChara? HardTarget; }
+static class PvpMatch { public static bool Ranking=>false; public static TargetDecision Choose(TargetSelectionInput view,ulong? hard,uint root)=>throw new Exception("Unexpected PvP ranking"); }
 static class PvpTargetEligibility { public static bool CanDamage(uint action,IBattleChara actor)=>actor.CanUse; }
 static class TestingApi { public static void RecordDecision(string name,object input,object output){} }
 namespace AutoRotation { static class AutoRotationController { public static class DPSTargeting { public static bool FightingParty(IBattleChara a,WrathPartyMember[] party)=>a.Engaged; } } }

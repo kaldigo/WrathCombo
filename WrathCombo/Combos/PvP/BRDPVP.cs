@@ -72,7 +72,18 @@ internal static class BRDPvP
 
             var canWeave = CanWeave(0.5f);
             uint harmonicCharges = GetRemainingCharges(HarmonicArrow);
-            if(PvPIntentRouting.Active && ActionReady(WardensPaean))
+            if(PvpMatch.Active && PvPIntentRouting.Active && PvpAllySelection.Active && ActionReady(WardensPaean))
+            {
+                bool self=IsEnabled(Preset.BRDPvP_Wardens);
+                if (Options.Enabled(Feature.PvPBrdAllyCleanse))
+                {
+                    uint cleanse=PvpMatch.Cleanse(actionID,WardensPaean,self);
+                    if (cleanse!=0) return cleanse;
+                }
+                if (self && (LocalPlayer.HasStatus(PvPCommon.Debuffs.Heavy,true) || LocalPlayer.HasStatus(PvPCommon.Debuffs.Bind,true)))
+                    return WardensPaean.Retarget(actionID,LocalPlayer);
+            }
+            else if(PvPIntentRouting.Active && ActionReady(WardensPaean))
             {
                 bool Afflicted(Dalamud.Game.ClientState.Objects.Types.IGameObject? ally) => ally is not null &&
                     (ally.HasStatus(PvPCommon.Debuffs.Bind,true) || ally.HasStatus(PvPCommon.Debuffs.Heavy,true) || ally.HasStatus(PvPCommon.Debuffs.HalfAsleep,true));

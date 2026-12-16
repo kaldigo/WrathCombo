@@ -26,6 +26,12 @@ class IBattleChara(ulong id, bool hostile) {
     public bool IsDead, IsTargetable = true;
     public bool IsHostile() => hostile;
 }
+static class PvpMatch {
+    public static bool Active;
+    public static ulong Owned;
+    public static bool Owns(ulong? id)=>Active && id==Owned;
+    public static void Followed(ulong id){if(Active) Owned=id;}
+}
 static class ExperimentalSelection { public static bool ActiveTargets = true, AcquireVisibleEnemy = true, SwitchEnemyTarget; }
 static class Svc {
     public static class Targets { public static IBattleChara? Target; }
@@ -98,6 +104,9 @@ METHOD
             FollowAcceptedEnemy(100, recipient);
             Check(Svc.Targets.Target == expected);
         }
+        PvpMatch.Active=true;
+        Follow(null,42,boss); Follow(boss,43,add); Follow(boss,43,boss);
+        PvpMatch.Active=false;
         Follow(null, 42, boss); Follow(self, 42, boss); Follow(add, 42, add); Follow(ally, 42, ally);
         Svc.Targets.Target = null; FollowAcceptedEnemy(101, 42); Check(Svc.Targets.Target == null);
         Follow(null, 44, null); Follow(null, 9, null);
