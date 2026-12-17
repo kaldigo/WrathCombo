@@ -16,6 +16,9 @@ class NinjaTests(unittest.TestCase):
         hook = (root / "Data/ActionWatching.cs").read_text()
         submit = hook[hook.index("            if (trackedPress && dispatchedAction != 0 && (submitted"):hook.index("            Engine.NativeExecution.ObserveResult(accepted);")]
 
+        self.assertIn("NIN.QueuedMudraSent(previousQueue != 0 ? previousQueue : actionManager->QueuedActionId, selectionPress.SentAction)", hook)
+        self.assertEqual((nin / "NIN.cs").read_text().count("MudraState.ContinueRotationMudra("), 4)
+
         def part(start, end):
             return helper[helper.index(start):helper.index(end, helper.index(start))]
 
@@ -51,8 +54,8 @@ internal partial class NIN {
  internal static bool TenReady=true, HasKassatsu;
  internal static bool ActionReady(uint a)=>TenReady;
  GATES
- internal static class Buffs {internal const ushort Kassatsu=497;}
- internal static class LocalPlayer {internal static bool HasStatus(ushort status)=>HasKassatsu;}
+ internal static class Buffs {internal const ushort Kassatsu=497,TenChiJin=1186;}
+ internal static class LocalPlayer {internal static bool HasStatus(ushort status)=>status==Buffs.Kassatsu?HasKassatsu:tcj;}
  internal static MudraFlags Flags;
  DECODER
  internal class MudraCasting {
@@ -68,10 +71,12 @@ internal partial class NIN {
  }
  record Queue(uint QueuedActionId);
  static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+ static bool tcj;
  static bool TrickDisabledAoE;
  enum Preset {NIN_AoE_AdvancedMode_Ninjitsus_Goka,NIN_ST_AdvancedMode_TrickAttack}
  static bool gokaLearned=true,gokaEnabled=true,stTrick=true,STSimpleMode=false,AoESimpleMode=false;
- static bool ActionLearned(uint a)=>a!=GokaMekkyaku||gokaLearned;
+ static bool synced;
+ static bool ActionLearned(uint a)=>!synced ? a!=GokaMekkyaku||gokaLearned : a==FumaShuriken;
  static bool IsNotEnabled(Preset p)=>p==Preset.NIN_ST_AdvancedMode_TrickAttack?!stTrick:!gokaEnabled;
  static bool TrickDebuff=true,BuffWindow=false,NIN_AoE_AdvancedMode_Ninjitsus_Katon_Pooling=true,NIN_AoE_AdvancedMode_Ninjitsus_Katon_Uptime=false;
  static float GetCooldownChargeRemainingTime(uint a)=>0;
@@ -84,6 +89,13 @@ internal partial class NIN {
    _=mode switch{1=>m.CastFumaShuriken(ref a),2=>m.CastKaton(ref a),3=>m.CastRaiton(ref a),4=>m.CastHuton(ref a),5=>m.CastDoton(ref a),6=>m.CastSuiton(ref a),7=>m.CastGokaMekkyaku(ref a),8=>m.CastHyoshoRanryu(ref a),_=>false};
   }
   scope!.Complete(a);return a;
+ }
+ static uint Recover(MudraCasting m,uint input){
+  using var scope=BeginTestingMudra(input);
+  var a=input;
+  m.ContinueRotationMudra(ref a);
+  scope!.Complete(a);
+  return a;
  }
  static void Reset(){Flags=0;SelectionRuntime.Generation++;HasKassatsu=false;testingMudras.Clear();}
  public static void Main(){
@@ -103,6 +115,47 @@ internal partial class NIN {
  }
  Console.WriteLine($"Normal helper sequences {passed}/32");if(passed!=32)throw new Exception();
  SelectionRuntime.Automatic=false;
+ // Original press, queued weaponskill, actual first sign, expected next sign.
+ foreach(var (root,queued,sign,next) in new (uint,uint,uint,uint)[]{
+  (2254,2254,Chi,TenCombo),(2254,2254,Chi,TenCombo),(2240,2255,Ten,ChiCombo),
+  (2240,2242,Ten,ChiCombo),(2254,2254,Chi,TenCombo)}){
+   Reset();var m=new MudraCasting();var other=new MudraCasting();
+   Dispatch(root,queued,false,true);
+   Check(Select(m,root,sign==Ten?3:2)==sign,"queue changed to sign");
+   QueuedMudraSent(root,sign);
+   Check(m.CurrentMudra==MudraCasting.MudraState.None,"queue send is not a confirmation");
+   ConfirmTestingMudra(sign);
+   Flags=sign==Ten?MudraFlags.TenFirst:MudraFlags.ChiFirst;
+   uint swapped=root==2240?2254u:2240u;
+   Check(Recover(other,swapped)==next,"wrong next sign after switching buttons");
+   Dispatch(swapped,next);ConfirmTestingMudra(next);
+   Flags|=next==TenCombo?MudraFlags.TenSecond:MudraFlags.ChiSecond;
+   uint finish=sign==Ten?Raiton:Katon;
+   Check(Recover(m,root)==finish && Recover(other,swapped)==finish,"target gap lost release");
+ }
+ Reset();var lost=new MudraCasting();
+ Flags=MudraFlags.ChiFirst;
+ Check(Recover(lost,2240)==TenCombo,"missing Katon plan");
+ Flags=MudraFlags.TenFirst;
+ Check(Recover(lost,2254)==ChiCombo,"missing Raiton plan");
+ synced=true;Check(Recover(lost,2240)==FumaShuriken,"level sync permits only Fuma");synced=false;
+ Flags|=MudraFlags.ChiSecond;
+ Check(Recover(lost,2254)==Raiton,"release a completed sign pair");
+ tcj=true;Check(Recover(lost,2240)==2240,"TCJ must stay separate");tcj=false;
+ Reset();lost=new();
+ Select(lost,2240,6);QueuedMudraSent(2240,Ten);ConfirmTestingMudra(Ten);
+ Flags=MudraFlags.TenFirst|MudraFlags.ChiSecond;
+ Check(Recover(lost,2254)==JinCombo,"retained Suiton overrides inferred Raiton");
+ Reset();lost=new();Select(lost,2240,6);QueuedMudraSent(2240,Chi);ConfirmTestingMudra(Chi);
+ Check(lost.CurrentMudra==MudraCasting.MudraState.None,"mismatched preview");
+ Reset();lost=new();Select(lost,2240,6);
+ mudraPreviews[2240]=mudraPreviews[2240] with {At=Environment.TickCount64-1000};
+ QueuedMudraSent(2240,Ten);ConfirmTestingMudra(Ten);
+ Check(lost.CurrentMudra==MudraCasting.MudraState.None,"expired queue preview");
+ Reset();lost=new();Select(lost,2240,6);QueuedMudraSent(2240,TenCombo);ConfirmTestingMudra(Ten);
+ Check(lost.CurrentMudra==MudraCasting.MudraState.CastingSuiton,"base and adjusted sign must match");
+ Reset();lost=new();Select(lost,2240,6);QueuedMudraSent(2240,0);ConfirmTestingMudra(Ten);
+ Check(lost.CurrentMudra==MudraCasting.MudraState.None,"no send must not commit");
  Reset();var st=new MudraCasting();var aoe=new MudraCasting();
  TenReady=false;
  Check(Select(st,2240,1)==2240,"Ten on cooldown blocks combo");

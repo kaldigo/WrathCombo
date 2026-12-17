@@ -980,6 +980,7 @@ public static class ActionWatching
             if (mode == ActionManager.UseActionMode.Queue)
             {
                 Engine.SelectionRuntime.QueueSent(selectionPress);
+                NIN.QueuedMudraSent(previousQueue != 0 ? previousQueue : actionManager->QueuedActionId, selectionPress.SentAction);
                 if (Engine.PvPIntentRouting.Enabled) Engine.PvPIntentRouting.QueueSent(selectionPress.SentAction, selectionPress.Source);
             }
             else if (trackedPress && dispatchedAction != 0)

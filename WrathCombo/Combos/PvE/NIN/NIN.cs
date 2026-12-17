@@ -29,7 +29,7 @@ internal partial class NIN : Melee
             if (STTenChiJin(ref actionID))
                 return actionID;
 
-            if (InMudra && MudraState.ContinueCurrentMudra(ref actionID))
+            if (InMudra && MudraState.ContinueRotationMudra(ref actionID))
                 return actionID;
 
             #region Special Content
@@ -155,7 +155,7 @@ internal partial class NIN : Melee
             if (AoETenChiJin(ref actionID, false))
                 return actionID;
 
-            if (InMudra && MudraState.ContinueCurrentMudra(ref actionID))
+            if (InMudra && MudraState.ContinueRotationMudra(ref actionID))
                 return actionID;
 
             #region Special Content
@@ -285,7 +285,7 @@ internal partial class NIN : Melee
                 STTenChiJin(ref actionID))
                 return actionID;
 
-            if (IsEnabled(Preset.NIN_ST_AdvancedMode_Ninjitsus) && InMudra && MudraState.ContinueCurrentMudra(ref actionID))
+            if (IsEnabled(Preset.NIN_ST_AdvancedMode_Ninjitsus) && InMudra && MudraState.ContinueRotationMudra(ref actionID))
                 return actionID;
 
             #region Special Content
@@ -443,7 +443,7 @@ internal partial class NIN : Melee
             if (NIN_AoE_AdvancedMode_TenChiJin_Auto && AoETenChiJin(ref actionID, true))
                 return actionID;
 
-            if (IsEnabled(Preset.NIN_AoE_AdvancedMode_Ninjitsus) && InMudra && MudraState.ContinueCurrentMudra(ref actionID))
+            if (IsEnabled(Preset.NIN_AoE_AdvancedMode_Ninjitsus) && InMudra && MudraState.ContinueRotationMudra(ref actionID))
                 return actionID;
 
             #region Special Content

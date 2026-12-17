@@ -8,6 +8,7 @@ using WrathCombo.Combos.PvE.ALL;
 using WrathCombo.CustomComboNS;
 using WrathCombo.CustomComboNS.Functions;
 using WrathCombo.Data;
+using WrathCombo.Engine;
 using WrathCombo.Extensions;
 using static WrathCombo.Combos.PvE.NIN.Config;
 using static WrathCombo.CustomComboNS.Functions.CustomComboFunctions;
@@ -26,7 +27,8 @@ internal partial class NIN
     {
         get
         {
-            return IsEnabled(Preset.NIN_Anti_Rabbit) && InMudra && ActionWatching.LastAction != LastMudra && MudraSigns.Any(x => x == ActionWatching.LastAction);
+            return IsEnabled(Preset.NIN_Anti_Rabbit) && InMudra && MudraSigns.Contains(ActionWatching.LastAction) &&
+                MudraToBase(ActionWatching.LastAction) != MudraToBase(LastMudra);
         }
     }
 
@@ -473,6 +475,37 @@ internal partial class NIN
                 return false;
             }
             actionID = JutsuFromFlags;
+            return true;
+        }
+
+        // Rotation buttons only. Never restart a live sequence or repeat a sign
+        // when a queued replacement arrived without a usable preview.
+        public bool ContinueRotationMudra(ref uint actionID)
+        {
+            if (CurrentMudra != MudraState.None && ContinueCurrentMudra(ref actionID)) return true;
+            if (!ExperimentalSelection.ActiveNinja || FirstMudra == MudraFlags.None ||
+                LocalPlayer.HasStatus(Buffs.TenChiJin)) return false;
+
+            uint available = JutsuFromFlags;
+            if (available == 0) return false;
+            if (available != FumaShuriken)
+            {
+                // No retained plan to justify a third sign. Keep offering the
+                // live result even if the previous target disappeared.
+                actionID = available;
+                return true;
+            }
+            if (FirstMudra == MudraFlags.TenFirst)
+            {
+                if (HasKassatsu && ActionLearned(HyoshoRanryu)) return CastHyoshoRanryu(ref actionID);
+                if (ActionLearned(Raiton)) return CastRaiton(ref actionID);
+            }
+            else
+            {
+                if (HasKassatsu && ActionLearned(GokaMekkyaku)) return CastGokaMekkyaku(ref actionID);
+                if (ActionLearned(Katon)) return CastKaton(ref actionID);
+            }
+            actionID = available;
             return true;
         }
 

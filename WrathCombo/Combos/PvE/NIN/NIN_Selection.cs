@@ -104,6 +104,26 @@ internal partial class NIN
         submitted = proposal with { At = Environment.TickCount64 };
     }
 
+    // The native queue stores the rotation root, but can resolve it again at
+    // dispatch. Only the sign actually sent may bind a new intent. Do not let
+    // a later hotbar preview replace a matching queued plan (e.g. Suiton).
+    internal static void QueuedMudraSent(uint input, uint sent)
+    {
+        if (!MudraSigns.Contains(sent) || !ExperimentalSelection.ActiveNinja) return;
+        TestingMudraContext();
+        if (submitted is { } original && Environment.TickCount64 - original.At is >= 0 and < 3000 &&
+            MudraToBase(original.Action) == MudraToBase(sent)) return;
+
+        submitted = null;
+        if (mudraPreviews.TryGetValue(input, out var preview) &&
+            preview.Generation == mudraGeneration && Environment.TickCount64 - preview.At is >= 0 and < 500 &&
+            MudraToBase(preview.Action) == MudraToBase(sent))
+        {
+            submitted = preview with { Action = sent, At = Environment.TickCount64 };
+            TestingApi.Observe("MudraQueue:" + preview.Intent, sent, input, 0);
+        }
+    }
+
     internal static void ConfirmTestingMudra(uint action)
     {
         if (!ExperimentalSelection.ActiveNinja) return;
