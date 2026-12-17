@@ -34,8 +34,8 @@ internal static class HealerPartyNeeds
             float radius = ActionWatching.ActionSheet.TryGetValue(spell, out var row) ? row.EffectRange : 20;
             var party = new List<PartyRecoveryMember>(8);
             var seen = new HashSet<ulong>();
-            foreach (var member in GetPartyMembers())
-                if (!member.IsOutOfPartyNPC && member.BattleChara is { } actor && seen.Add(actor.GameObjectId)) Add(actor);
+            foreach (var member in GetHealingMembers())
+                if ((!member.IsOutOfPartyNPC || member.HealingGuest) && member.BattleChara is { } actor && seen.Add(actor.GameObjectId)) Add(actor);
             if (seen.Add(self.GameObjectId)) Add(self);
             void Add(IBattleChara actor) => party.Add(new(actor.Position, actor.HitboxRadius,
                 GetTargetHPPercent(actor, forceUsePending: true), !actor.IsDead && actor.IsTargetable &&

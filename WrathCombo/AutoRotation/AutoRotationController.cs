@@ -1488,19 +1488,19 @@ internal unsafe class AutoRotationController
         }
         internal static IBattleChara? GetHighestCurrent()
         {
-            if (GetPartyMembers().Count == 0) return Player.Object;
+            if (GetHealingMembers().Count == 0) return Player.Object;
             return HealTargets().ThenByDescending(x => GetTargetHPPercent(x)).FirstOrDefault();
         }
 
         internal static IBattleChara? GetLowestCurrent()
         {
-            if (GetPartyMembers().Count == 0) return Player.Object;
+            if (GetHealingMembers().Count == 0) return Player.Object;
             return HealTargets().ThenBy(x => GetTargetHPPercent(x)).FirstOrDefault();
         }
 
         internal static IOrderedEnumerable<IBattleChara?> HealTargets()
         {
-            return GetPartyMembers()
+            return GetHealingMembers()
                 .Where(x => !x.BattleChara.IsDead &&
                             x.BattleChara.IsTargetable &&
                             GetTargetDistance(x.BattleChara) <= QueryRange &&
@@ -1517,11 +1517,11 @@ internal unsafe class AutoRotationController
 
         internal static bool CanAoEHeal(uint outAct = 0)
         {
-            int healableCount = GetPartyMembers()
+            int healableCount = GetHealingMembers()
                 .Count(x => x.BattleChara is not null &&
                             !x.BattleChara.IsDead &&
                             x.BattleChara.IsTargetable &&
-                            !x.IsOutOfPartyNPC &&
+                            (!x.IsOutOfPartyNPC || x.HealingGuest) &&
                             !(x.BattleChara.SafeStatusList?.Any(s => StatusCache.DoNotHealStatuses.Contains(s.StatusId)) ?? false) &&
                             (outAct == 0
                                 ? GetTargetDistance(x.BattleChara) <= 20f

@@ -516,7 +516,7 @@ internal static class SelectionRuntime
         self.ObjectIndex < Svc.Objects.Length && Svc.Objects[self.ObjectIndex] is IBattleChara current &&
         current.IsValid() && current.Address == self.Address && current.GameObjectId == self.GameObjectId;
 
-    internal static IBattleChara? CurrentFriendlyActor(IGameObject? candidate)
+    internal static IBattleChara? CurrentFriendlyActor(IGameObject? candidate, bool verifiedHealingGuest = false)
     {
         if (!AllySelectionAvailable || candidate is null || !candidate.IsValid() || candidate.Address == 0 ||
             candidate.ObjectIndex >= Svc.Objects.Length || candidate.GameObjectId is 0 or 0xE0000000 ||
@@ -528,14 +528,18 @@ internal static class SelectionRuntime
         // duty transitions. Known PvE players need no native faction query; NPCs
         // and PvP players use the existing action-target relationship check.
         return actor.GameObjectId == Player.Object!.GameObjectId || actor is IPlayerCharacter && !InPvP() ||
-            TargetIsFriendly(actor) ? actor : null;
+            // Healing guests already passed the job's friendly heal check this frame.
+            // Their eligibility must not depend on also accepting Esuna.
+            verifiedHealingGuest || TargetIsFriendly(actor) ? actor : null;
     }
 
     internal static unsafe TargetDecision SelectAlly(uint action, ulong? explicitRecipient = null, Func<IBattleChara, bool>? eligible = null)
     {
         if (!AllySelectionAvailable || CurrentFriendlyActor(Player.Object) is not { } self)
             return TargetDecision.None("Ally selection unavailable during player or area transition");
-        var party = GetPartyMembers().Select(m => CurrentFriendlyActor(m.BattleChara)).Where(a => a is not null).Cast<IBattleChara>().ToArray();
+        var party = (IncomingRaise.IsRaise(action) ? GetPartyMembers() : GetHealingMembers())
+            .Select(m => CurrentFriendlyActor(m.BattleChara, m.HealingGuest))
+            .Where(a => a is not null).Cast<IBattleChara>().ToArray();
         var overrides = new List<(TargetSource Source, IBattleChara? Actor)>();
         if (explicitRecipient is { } id)
             overrides.Add((TargetSource.Explicit, CurrentFriendlyActor(Svc.Objects.SearchById(id))));

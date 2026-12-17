@@ -195,6 +195,7 @@ public class WrathPartyMember
     public ulong GameObjectId;
     public uint NPCClassJob;
     public bool IsOutOfPartyNPC = false;
+    internal bool HealingGuest;
 
     public ClassJob? RealJob => NPCClassJob > 0 && ExcelJobHelper.TryGetJobById(NPCClassJob, out var realJob)
         ? realJob

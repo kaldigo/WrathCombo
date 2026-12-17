@@ -74,7 +74,7 @@ namespace WrathCombo.CustomComboNS.Functions {
   public static bool ActionLearned(uint a)=>true;
   public static bool ActionReadyForTarget(uint a,ulong r)=>true;
   public static uint OriginalHook(uint a)=>a==AST.Macrocosmos?AST.MicroCosmos:a;
-  public static List<Member> GetPartyMembers()=>[new(),new()];
+  public static List<Member> GetHealingMembers()=>[new(),new()];
   public static int NumberOfAlliesInRange(uint a,Actor p)=>a==SGE.Pneuma?0:2;
   public static float GetTargetDistance(Actor p)=>10;
  }

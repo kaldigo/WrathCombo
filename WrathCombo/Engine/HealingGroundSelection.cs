@@ -34,7 +34,7 @@ internal static class HealingGroundSelection
         deliberate.Add((TargetSource.Selected, (SimpleTarget.SoftTarget ?? SimpleTarget.HardTarget) as IBattleChara));
         if (ExperimentalSelection.Focus && (!SelectionRuntime.Automatic || ExperimentalSelection.OverridesInAutomation))
             deliberate.Add((TargetSource.Focus, SimpleTarget.FocusTarget as IBattleChara));
-        var party = GetPartyMembers().Select(member => member.BattleChara).OfType<IBattleChara>().Append(Player.Object!).DistinctBy(actor => actor.GameObjectId).ToArray();
+        var party = GetHealingMembers().Select(member => member.BattleChara).OfType<IBattleChara>().Append(Player.Object!).DistinctBy(actor => actor.GameObjectId).ToArray();
         var all = party.Concat(deliberate.Select(item => item.Actor).OfType<IBattleChara>()).DistinctBy(actor => actor.GameObjectId)
             .Where(actor => !actor.IsHostile()).ToArray();
         var points = new Dictionary<ulong, Vector3>();

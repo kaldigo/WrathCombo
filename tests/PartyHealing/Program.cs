@@ -47,6 +47,8 @@ internal static class Program
             PartyHealth(100,100,100,100);
             Members.Add(new(){Actor=new(){ID=90,HP=20},IsOutOfPartyNPC=true});Frame();
             Check(!HealerPartyNeeds.Current.PreferArea, "Out-of-party NPCs do not distort ordinary party triage.");
+            Members[^1].HealingGuest=true;Frame();
+            Check(HealerPartyNeeds.Current.Injured>=1, "Healable quest and focus guests count toward recovery.");
             PartyHealth(60,60,60,100); Members[1].Npc=true;Frame();
             Check(HealerPartyNeeds.Current.Injured==3, "Actual Duty Support party members are retained.");
         }
@@ -94,7 +96,7 @@ internal static class Fixture
         Self=new(){ID=1,HP=health[0]};Members=health.Select((h,i)=>new Member{Actor=i==0?Self:new(){ID=(ulong)i+1,HP=h,Position=new(5,0,0)}}).ToList();Frame();
     }
 }
-internal sealed class Member {internal Actor Actor=new();internal Actor BattleChara=>Actor;internal bool IsOutOfPartyNPC,Npc;}
+internal sealed class Member {internal Actor Actor=new();internal Actor BattleChara=>Actor;internal bool IsOutOfPartyNPC,Npc,HealingGuest;}
 internal sealed class Actor : Dalamud.Game.ClientState.Objects.Types.IBattleChara
 {
     internal ulong ID;
@@ -136,6 +138,7 @@ namespace WrathCombo.CustomComboNS.Functions
     internal static class CustomComboFunctions
     {
         internal static List<Member> GetPartyMembers()=>Members;
+        internal static List<Member> GetHealingMembers()=>Members;
         internal static float GetTargetHPPercent(Dalamud.Game.ClientState.Objects.Types.IBattleChara actor,bool forceUsePending=false){HealthReads++;var a=(Actor)actor;return forceUsePending&&a.Pending>=0?a.Pending:a.HP;}
         internal static uint OriginalHook(uint a)=>a;
         internal static bool ActionLearned(uint a)=>Learned;

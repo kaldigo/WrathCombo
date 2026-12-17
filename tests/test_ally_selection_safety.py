@@ -63,11 +63,13 @@ static class ActionManager {
         return actor.Friendly && actor.IsDead==(action==2);
     }
 }
-record Member(IBattleChara BattleChara);
+record Member(IBattleChara BattleChara,bool HealingGuest=false);
 class Replay {
     static bool automatic,Pvp; static int FactionCalls;
     static List<Member> Party=new();
+    static List<Member> Guests=new();
     static IEnumerable<Member> GetPartyMembers()=>Party;
+    static IEnumerable<Member> GetHealingMembers()=>Party.Concat(Guests);
     static bool InPvP()=>Pvp;
     static bool TargetIsFriendly(IBattleChara actor) {
         FactionCalls++;
@@ -103,6 +105,12 @@ ADAPTER
             Player.Object.GameObjectId=0;AssertUnavailable();Player.Object.GameObjectId=1;
             Svc.Objects.Slots[0]=null;AssertUnavailable();Svc.Objects.Slots[0]=Player.Object;
         }
+        var quest=new IBattleChara { ObjectIndex=4,Address=104,GameObjectId=5,Health=.08f };
+        Svc.Objects.Slots[4]=quest;Guests.Add(new(quest,true));
+        Check(SelectAlly(1).Recipient==5,"Urgent NPC omitted from automatic healing");
+        quest.InRange=false;Check(SelectAlly(1).Recipient==tank.GameObjectId,"Out-of-range NPC blocked the tank");
+        quest.InRange=true;quest.IsDead=true;Check(SelectAlly(2).Recipient!=5,"Healing guest entered raise list");
+        Guests.Clear();
         automatic=false;
         var stale=new IPlayerCharacter {ObjectIndex=1,Address=999,GameObjectId=tank.GameObjectId};
         Check(CurrentFriendlyActor(stale)==null,"Stale address accepted");

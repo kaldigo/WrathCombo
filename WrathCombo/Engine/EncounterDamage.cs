@@ -21,15 +21,16 @@ internal static class EncounterDamage
         if (frame == Svc.Framework.LastUpdateUTC) return cachedBusters;
         frame = Svc.Framework.LastUpdateUTC;
         var hits = new List<IncomingHit>();
+        var members = GetHealingMembers();
         foreach (var actor in Svc.Objects)
         {
             if (actor is not IBattleChara { IsCasting: true } caster || !caster.IsHostile() || !BattleData.IsTankbuster(caster.CastActionId)) continue;
             if (Svc.Objects.SearchById(caster.CastTargetObjectId) is not IBattleChara { IsTargetable: true, IsDead: false } victim ||
-                !(victim.IsInParty() || victim.GameObjectId == Player.Object?.GameObjectId)) continue;
+                !(victim.IsInParty() || members.Any(m => m.HealingGuest && m.GameObjectId == victim.GameObjectId) || victim.GameObjectId == Player.Object?.GameObjectId)) continue;
             hits.Add(new(victim.GameObjectId, Math.Max(0, caster.TotalCastTime - caster.CurrentCastTime),
                 $"cast:{caster.GameObjectId}:{caster.CastActionId}", caster.CurrentCastTime));
         }
-        foreach (var victim in GetPartyMembers().Select(member => member.BattleChara).Append(Player.Object).Where(actor => actor is { IsTargetable: true, IsDead: false }).DistinctBy(actor => actor!.GameObjectId))
+        foreach (var victim in members.Select(member => member.BattleChara).Append(Player.Object).Where(actor => actor is { IsTargetable: true, IsDead: false }).DistinctBy(actor => actor!.GameObjectId))
             if (HasIncomingTankBusterEffect(out var age, victim))
                 hits.Add(new(victim!.GameObjectId, BossForecastProvider.Tankbuster, "marker:" + victim.GameObjectId, age));
         // One shared snapshot, known recipients only. A global timer/party bit mask

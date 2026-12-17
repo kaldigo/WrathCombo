@@ -72,7 +72,7 @@ internal static partial class HealerSelection
         float seconds = (impact - Environment.TickCount64) / 1000f;
         // Coverage is based on living recipients; full HP before impact is not a
         // reason to exclude them. A spread party should not trigger a blind AoE.
-        var party = GetPartyMembers().Where(p => p.BattleChara is { IsDead: false }).ToArray();
+        var party = GetHealingMembers().Where(p => p.BattleChara is { IsDead: false }).ToArray();
         // Pneuma's damage line is not its healing geometry. Its secondary heal
         // is a 20-yalm circle around the caster (official Sage job guide).
         int covered = spell == SGE.Pneuma ? party.Count(member => GetTargetDistance(member.BattleChara) <= 20)
