@@ -765,11 +765,19 @@ public static class ActionWatching
                     adaptiveMode = Engine.PveIntentRouting.CaptureMode(actionId);
                     mudra = NIN.CaptureMudra(actionId, replacedWith);
                 }
+                var queuedAct = actionManager->GetAdjustedActionId(actionManager->QueuedActionId);
+
+                if (mode == ActionManager.UseActionMode.Queue)
+                {
+                    if (!Engine.SelectionRuntime.ReplayQueue(selectionPress,
+                            previousQueue != 0 ? previousQueue : actionManager->QueuedActionId, replacedWith,
+                            ref testingRecipient, ref testingGround, ref raisePatient)) return false;
+                    strictDecision = testingRecipient.HasValue;
+                }
+
                 if (Engine.SelectionRuntime.Automatic && raisePatient == 0 &&
                     Engine.IncomingRaise.IsRaise(actionId) && replacedWith == RoleActions.Magic.Swiftcast)
                     raisePatient = SimpleTarget.Stack.AllyToRaise?.GameObjectId ?? 0xE0000000;
-                var queuedAct = actionManager->GetAdjustedActionId(actionManager->QueuedActionId);
-
                 if (!InPvP() && IsEnabled(Preset.NIN_Anti_Rabbit))
                 {
                     // If the replaced action is a mudra and we're already in a mudra sequence
@@ -840,8 +848,12 @@ public static class ActionWatching
                 if (!Svc.Objects.Any(x => x.GameObjectId == actionManager->QueuedTargetId.Id))
                     actionManager->QueuedTargetId = 0;
 
+                // A validated changed preparation may now target self rather than
+                // the enemy from the displaced weaponskill. Never copy that enemy back.
+                bool boundReplay = mode == ActionManager.UseActionMode.Queue && strictDecision &&
+                    selectionPress.QueuePlan?.Decision != null && !InPvP();
                 // The game can retain the last recipient after the queue empties.
-                ulong queuedRecipient = actionManager->ActionQueued ? actionManager->QueuedTargetId.Id : 0;
+                ulong queuedRecipient = !boundReplay && actionManager->ActionQueued ? actionManager->QueuedTargetId.Id : 0;
                 if (strictDecision && Engine.Selection.RetargetDelivery.ConflictsWithBoundRecipient(
                         testingRecipient!.Value, queuedRecipient, Service.Configuration.OverwriteQueue)) return AccordDiagnostics.DiagnosticLog.Reject("Native press not submitted");
                 targetId = Engine.Selection.RetargetDelivery.Select(targetId, (Engine.SelectionRuntime.Automatic || !strictDecision && !manualEnemy) ? queuedRecipient : 0,
@@ -926,7 +938,7 @@ public static class ActionWatching
                 bool willQueue = CanQueueCS(replacedWith) && RemainingGCD > 0 && mode is not ActionManager.UseActionMode.Macro;
 
                 // If the action is going to queue, and we've retargeted, update the queued target to match the retargeted target at time of queue
-                if (willQueue && changed)
+                if (willQueue && changed && !boundReplay)
                 {
                     Svc.Log.Verbose($"[QueuedTargetUpdate] Updating queued target ID to {Svc.Objects.SearchById(changedTargetId)?.Name}");
 
@@ -986,7 +998,9 @@ public static class ActionWatching
             else if (trackedPress && dispatchedAction != 0)
             {
                 bool newQueue = matchingQueue && (previousQueue != actionManager->QueuedActionId || previousQueueTarget != actionManager->QueuedTargetId.Id);
-                Engine.SelectionRuntime.Submit(attempt, dispatchedAction, selectionPress, submitted, newQueue);
+                if (selectionPress.SentAction != 0 || !matchingQueue || newQueue)
+                    Engine.SelectionRuntime.Submit(attempt, dispatchedAction, selectionPress, submitted,
+                        newQueue && selectionPress.SentAction == 0, actionId, actionManager->QueuedActionId, adaptiveMode);
                 if (Engine.PvPIntentRouting.Enabled)
                     Engine.PvPIntentRouting.Submit(actionId, dispatchedAction, actionManager->QueuedTargetId.Id, selectionPress.Source,
                         selectionPress.SentAction == dispatchedAction || submitted && !matchingQueue && selectionPress.SentAction == 0,
@@ -996,7 +1010,8 @@ public static class ActionWatching
             if (trackedPress && dispatchedAction != 0 && (submitted ||
                 matchingQueue && previousQueue != actionManager->QueuedActionId))
             {
-                Engine.PveIntentRouting.SubmitMode(adaptiveMode, dispatchedAction);
+                if (!matchingQueue || selectionPress.SentAction != 0)
+                    Engine.PveIntentRouting.SubmitMode(adaptiveMode, dispatchedAction);
                 NIN.SubmitMudra(mudra, dispatchedAction);
             }
             Engine.NativeExecution.ObserveResult(accepted);

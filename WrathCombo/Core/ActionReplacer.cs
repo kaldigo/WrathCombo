@@ -230,6 +230,7 @@ internal sealed class ActionReplacer : IDisposable
                     var selected = Engine.ActionRoutes.Filter(newActionID);
                     if (selected == All.Cease && !idleIcons.ContainsKey(actionID))
                         RememberProviderStarter(actionID, combo);
+                    Engine.PveIntentRouting.RecordResult(actionID, selected);
                     return selected;
                 }
             }

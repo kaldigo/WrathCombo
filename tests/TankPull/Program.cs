@@ -10,6 +10,38 @@ unsafe class Program
     static void Check(bool value,string reason){checks++;if(!value)throw new Exception(reason);}
     static void Main()
     {
+        foreach (var (jobId, result) in new (uint,uint)[] {
+            (19,7381),(21,41),(32,3621),(37,16141),(20,62),(34,7483),(39,24376),(41,34614),(23,106),(38,15993)
+        })
+        {
+            Reset(jobId);
+            Learned.Add(result);
+            Coverage = 4;
+            const uint combined = PveIntentRouting.FullRotation;
+            long since = Environment.TickCount64;
+            using (PveIntentRouting.Enter(combined))
+                PveIntentRouting.RecordResult(combined, result);
+            long now = Environment.TickCount64;
+            Check(PveIntentRouting.ReplayMode(combined,result,since,now)==true,$"Job {jobId} queued AoE");
+            Check(PveIntentRouting.ReplayMode(combined,result+1,since,now)==null &&
+                  PveIntentRouting.ReplayMode(1000000,result,since,now)==null &&
+                  PveIntentRouting.ReplayMode(combined,result,since,now+500)==null,$"Job {jobId} unrelated previews");
+            Coverage = 0;
+            using (PveIntentRouting.Enter(combined))
+                PveIntentRouting.RecordResult(combined, result+1);
+            Check(PveIntentRouting.ReplayMode(combined,result+1,since,Environment.TickCount64)==false,$"Job {jobId} queued ST");
+        }
+        // Beastmaster has no combined AoE root. Its replay cannot inherit
+        // Dancer's preceding mode or activate a new AoE route.
+        Reset(43);
+        Coverage = 4;
+        using (PveIntentRouting.Enter(PveIntentRouting.FullRotation))
+        {
+            Check(!PveIntentRouting.Area, "BST stays single-target");
+            PveIntentRouting.RecordResult(PveIntentRouting.FullRotation, 44879);
+            Check(PveIntentRouting.ReplayMode(PveIntentRouting.FullRotation,44879,0,Environment.TickCount64)==false, "BST Smash Axe replay");
+        }
+        Coverage = 0;
         foreach(uint job in new uint[]{19,21,32,37})
         {
             Reset(job);var old=Enemy(10,new(0,0,-20),true,1);Selected=old;Enemy(2,new(0,0,2));Enemy(3,new(0,0,4));
@@ -75,6 +107,7 @@ static unsafe class World
     internal static HashSet<uint> Learned=new(),Excluded=new();
     internal static IBattleChara Self=new(){GameObjectId=1,Hostile=false};
     internal static DateTime Frame=DateTime.UtcNow;
+    internal static int Coverage;
     internal static void Reset(uint job)
     {
         Job=job;(Area,Ranged,Basic)=job switch{19=>(7381u,24u,9u),21=>(41u,46u,31u),32=>(3621u,3624u,3617u),_=>(16141u,16143u,16137u)};
@@ -130,7 +163,7 @@ namespace WrathCombo.Engine
     static class ActionRoutes {internal static bool Allowed(uint a)=>!Excluded.Contains(a);}
     static unsafe class NativeExecution {internal static bool BaseAvailable(uint a,ulong id)=>Learned.Contains(a)&&!Excluded.Contains(a);internal static bool Accepted(bool sent,uint a,ulong t)=>sent||ActionManager.Instance()->ActionQueued&&ActionManager.Instance()->QueuedActionId==a&&ActionManager.Instance()->QueuedTargetId.Id==t;}
     static class AutomationOwnership {internal static bool Busy=>false;internal static IDisposable QueuedExternalScope()=>new Scope();class Scope:IDisposable{public void Dispose(){}}}
-    static class SelectionRuntime {internal static bool Automatic=>World.Automatic;internal static bool HandlingPress=>false;internal static int? DamageCoverage(uint a)=>0;}
+    static class SelectionRuntime {internal static bool Automatic=>World.Automatic;internal static bool HandlingPress=>false;internal static int? DamageCoverage(uint a)=>World.Coverage;}
 }
 namespace WrathCombo.Data {static class ActionWatching{internal static Rows ActionSheet=new();}class Rows{internal bool TryGetValue(uint a,out Row row){row=new();return true;}}class Row{internal float EffectRange=>5;}}
 namespace FFXIVClientStructs.FFXIV.Client.Game

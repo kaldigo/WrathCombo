@@ -104,6 +104,7 @@ internal static class SelectionRuntime
     {
         private readonly PressScope? parent = currentPress;
         internal uint SentAction, ReplayInput, ReplayAction;
+        internal PreparationSequence.Reservation? QueuePlan;
         internal ushort Source;
         private readonly bool previous;
         internal PressScope(bool refresh)
@@ -159,6 +160,7 @@ internal static class SelectionRuntime
     {
         if (!ExperimentalSelection.ActiveHealer && !ExperimentalSelection.ActivePreparedAction && !ExperimentalSelection.ActiveDrg && !ExperimentalSelection.ActiveTargets) return;
         UpdateContext();
+        sequence.ExpireQueue(Environment.TickCount64, Generation);
         PendingHealth.Tick(Environment.TickCount64);
         if (encounterGeneration != BossForecastProvider.Generation)
         {
@@ -293,7 +295,7 @@ internal static class SelectionRuntime
         return submitted;
     }
 
-    internal static unsafe bool Press(uint input, uint result, out ulong? boundRecipient, out System.Numerics.Vector3? boundGround, out SelectionDecision? attempt)
+    internal static unsafe bool Press(uint input, uint result, out ulong? boundRecipient, out System.Numerics.Vector3? boundGround, out SelectionDecision? attempt, SelectionDecision? retained = null)
     {
         AccordDiagnostics.DiagnosticLog.Event("Decision.Press", () => new { Input = input, Result = result, Automatic = automatic, Preview = previews.GetValueOrDefault(input), AutomaticDecision = automaticDecision });
         attempt = null;
@@ -303,9 +305,9 @@ internal static class SelectionRuntime
         UpdateContext();
         // Checked automatic dispatch owns this proposal; a cached native-button
         // preview must not override its freshly selected recipient.
-        var decision = automatic && RotationBehaviour.CheckedAction == result && automaticDecision?.Action == result
+        var decision = retained ?? (automatic && RotationBehaviour.CheckedAction == result && automaticDecision?.Action == result
             ? automaticDecision
-            : previews.GetValueOrDefault(input) ?? (automatic && automaticDecision?.Action == result ? automaticDecision : null);
+            : previews.GetValueOrDefault(input) ?? (automatic && automaticDecision?.Action == result ? automaticDecision : null));
         if (decision is null || decision.Action != result) { return true; }
         if (!decision.ManualDamage && decision.EvaluatedEnemy is { } evaluated && SelectEnemy(result, fixedRecipient: evaluated, execution: true).Recipient != evaluated)
         { return AccordDiagnostics.DiagnosticLog.Reject("Decision press validation failed"); }
@@ -332,17 +334,48 @@ internal static class SelectionRuntime
         boundRecipient = decision.Preparation != 0 ? Player.Object!.GameObjectId : decision.Recipient;
         return true;
     }
-    internal static void QueueSent(PressScope press)
+    internal static bool ReplayQueue(PressScope press, uint slot, uint action, ref ulong? recipient,
+        ref System.Numerics.Vector3? ground, ref ulong patient)
     {
-        if (press.SentAction != 0) sequence.QueueSent(press.SentAction, press.Source);
+        if (sequence.Queued is not { } queued) return true;
+        var generation = Generation;
+        long now = Environment.TickCount64;
+        var replay = sequence.Replay(slot, action, now, generation, Preview(queued.Input),
+            PveIntentRouting.ReplayMode(queued.Input, action, queued.At, now));
+        press.QueuePlan = replay;
+        // PvP independently validates its recipient and replay in PvPIntentRouting.
+        if (replay?.Decision is not { } plan || InPvP()) return true;
+        // Keep further lookups within this one native call on the validated
+        // replacement. The next retry still resolves against live state.
+        press.ReplayInput = slot;
+        press.ReplayAction = action;
+        ulong intended = PressedRaisePatient(action, plan);
+        ulong original = PressedRaisePatient(queued.Action, queued.Decision);
+        if (intended != 0 && (patient != 0 && intended != patient || original != 0 && intended != original))
+            return AccordDiagnostics.DiagnosticLog.Reject("Queued raise patient changed");
+        if (intended != 0) patient = intended;
+        else if (original != 0 && queued.Action != action) patient = 0;
+        // Reservation age was checked above. Revalidate live range, targeting,
+        // permissions and life state without replacing the original decision.
+        return Press(queued.Input, action, out recipient, out ground, out _, plan with { ObservedAt = now });
     }
 
-    internal static void Submit(SelectionDecision? attempt, uint action, PressScope press, bool submitted, bool newlyQueued)
+    internal static void QueueSent(PressScope press)
+    {
+        if (press.SentAction == 0 || sequence.Queued == null) return;
+        bool matched = sequence.QueueSent(press.QueuePlan, press.SentAction, press.Source, Environment.TickCount64, Generation);
+        if (matched) PveIntentRouting.SubmitMode(press.QueuePlan!.Area, press.SentAction);
+        AccordDiagnostics.DiagnosticLog.Event("Decision.QueueSent", () => new {
+            press.SentAction, press.Source, matched, press.QueuePlan });
+    }
+
+    internal static void Submit(SelectionDecision? attempt, uint action, PressScope press, bool submitted,
+        bool newlyQueued, uint input, uint slot, bool? area)
     {
         if (press.SentAction != 0 && press.SentAction != action) attempt = null;
         if (attempt == null && !newlyQueued) return;
         sequence.Submit(attempt, action, Environment.TickCount64, Generation, press.Source,
-            submitted || press.SentAction == action, newlyQueued);
+            submitted || press.SentAction == action, newlyQueued, input, slot, area);
     }
 
     internal static void Confirm(uint action, bool consumesPreparation, IReadOnlyCollection<ulong>? recipients, ushort source)

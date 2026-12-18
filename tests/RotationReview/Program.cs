@@ -147,6 +147,40 @@ static class Checks
         earlyEnd.Observe("raidwide",false,3900,1,0,null,recoveryGraceMs:2000);
         That(earlyEnd.Contains(earlyId),"native cast disappearance just before impact must retain scheduled recovery");
 
+        foreach (var (job, setup, followup, finish) in new (string, uint, uint, uint)[] {
+            ("WHM",7561,125,0), ("WHM Thin Air",7430,125,0), ("SCH",7561,173,0),
+            ("SCH spread",16542,185,3585), ("AST",7561,3603,0), ("AST Horoscope",16557,3600,0),
+            ("SGE",7561,24287,0), ("SGE Eukrasia",24290,24291,0), ("SGE Zoe",24300,24291,0),
+            ("RDM",7561,7523,0), ("SMN",7561,25837,0), ("BLM",7421,3577,0), ("PCT",7561,34664,0),
+            ("DRG",83,25771,0), ("MCH",2876,16498,0), ("BLU",11393,11386,0)
+        })
+        {
+            var q = new PreparationSequence();
+            var d = new SelectionDecision(setup, followup, 42, setup, job, 1050, 1, CompletionAction: finish);
+            q.Submit(null, 77, 1000, 1, 0, false, true, 101, 77, false);
+            That(q.Replay(88, setup, 1100, 1, d, true) == null && q.Replay(77, setup, 1100, 2, d, true) == null, job+" wrong slot or sync");
+            That(q.Replay(77, setup, 1550, 1, d, null)?.Decision == null, job+" stale preview");
+            var replay = q.Replay(77, setup, 1100, 1, d, true);
+            That(replay?.Decision == d && replay.Area == true, job+" replacement plan");
+            That(!q.QueueSent(replay, 0, 0, 1110, 1) && q.Queued != null, job+" failed retry");
+            That(q.QueueSent(replay, setup, 8, 1120, 1) && q.Current(1130, 1) == null, job+" await effect");
+            That(q.Confirm(setup, 1150, 1, false, source: 9) == null, job+" ignore unrelated send");
+            q.Confirm(setup, 1200, 1, false, source: 8);
+            That(q.Current(1200, 1)?.PlannedGcd == followup && q.Current(1200, 1)?.Recipient == 42, job+" confirmed follow-up");
+            q.Confirm(followup, 1300, 1, true, recipients: [42]);
+            That((q.Current(1300, 1)?.PlannedGcd ?? 0) == finish, job+" completion");
+            q.Reset();
+            q.Submit(d, setup, 1100, 1, 0, false, true, 101, 77);
+            That(q.Replay(77, setup, 1200, 1, d with { Recipient = 99, ObservedAt = 1150 }, null)?.Decision == d, job+" retain patient");
+            var damage = new SelectionDecision(88, 88, 64, 0, job, 1150, 1);
+            var attack = q.Replay(77, 88, 1200, 1, damage, null);
+            That(attack?.Decision?.Recipient == 64 && q.QueueSent(attack, 88, 12, 1200, 1), job+" replacement leaves self for enemy");
+            That(q.Confirm(88, 1250, 1, true, source: 12) == null, job+" attack creates no commitment");
+            That(q.Confirm(setup, 1300, 1, false) == null, job+" displaced plan cannot capture manual action");
+            q.Submit(d with { PreventionEvent = 3 }, setup, 1100, 1, 0, false, true);
+            q.ExpireQueue(4100, 1);
+            That(q.Queued == null && !q.HasPendingPrevention, job+" abandoned reservation");
+        }
         var sequence = new PreparationSequence();
         var prep = new SelectionDecision(10, 20, 42, 10, "prepare", 1000, 1);
         sequence.Submit(prep, 10, 1000, 1, 0, true, false);
@@ -165,6 +199,11 @@ static class Checks
             sequence.Submit(retry, 10, 1050, 1, 0, false, false);
             sequence.Interrupt(77);
             sequence.Confirm(77, 1060, 1, false);
+            if (queued)
+            {
+                That(sequence.Confirm(10, 1061, 1, false, source: 7) == null, "unsent reservation ignores manual effect");
+                That(sequence.QueueSent(sequence.Replay(0, 10, 1062, 1, null, null), 10, 7, 1062, 1), "replay submitted");
+            }
             sequence.Confirm(10, 1100, 1, false, source: 7, self: 123, recipients: [123]);
             That(sequence.Current(1200, 1)?.Recipient == 42, "rejection and unrelated effects retain patient");
             sequence.Interrupt(20);
@@ -176,7 +215,7 @@ static class Checks
         sequence.Submit(null, 77, 1030, 1, 0, false, true);
         That(sequence.Confirm(10, 1040, 1, false) == null, "replaced queue releases unsent patient");
         sequence.Submit(retry, 10, 1050, 1, 0, false, true);
-        sequence.QueueSent(10, 11);
+        That(sequence.QueueSent(sequence.Replay(0, 10, 1060, 1, null, null), 10, 11, 1060, 1), "queued send");
         sequence.Submit(null, 77, 1080, 1, 0, false, true);
         That(sequence.Confirm(10, 1100, 1, false, source: 12) == null, "queue replay binds native source");
         That(sequence.Confirm(10, 1110, 1, false, source: 11)?.Recipient == 99, "sent queue survives next reservation");

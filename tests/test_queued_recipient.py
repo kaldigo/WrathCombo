@@ -20,12 +20,12 @@ struct Target { public ulong Id; public static implicit operator Target(ulong id
 struct ActionManager { public enum UseActionMode { None, Queue } public bool ActionQueued; public Target QueuedTargetId; }
 static unsafe class Replay {
     const ulong healer = 268761923, boss = 1073833297;
-    static bool Press(ActionManager* actionManager, bool strictDecision, ActionManager.UseActionMode mode, bool willQueue, out ulong targetId) {
+    static bool Press(ActionManager* actionManager, bool strictDecision, ActionManager.UseActionMode mode, bool willQueue, out ulong targetId, bool boundReplay=false) {
         targetId = boss;
         ulong? testingRecipient = strictDecision ? boss : null;
         bool manualEnemy = false, changed = true;
         SELECT
-        if (willQueue && changed) { WRITE }
+        if (willQueue && changed && !boundReplay) { WRITE }
         return true;
     }
     static void Check(bool ok) { if (!ok) throw new Exception("Unexpected queue delivery"); }
@@ -41,6 +41,7 @@ static unsafe class Replay {
         Service.Configuration.OverwriteQueue = false;
         Check(!Press(&active, true, ActionManager.UseActionMode.None, true, out _));
         Check(Press(&active, false, ActionManager.UseActionMode.Queue, false, out var queued) && queued == healer);
+        Check(Press(&active, true, ActionManager.UseActionMode.Queue, true, out queued, true) && queued == boss && active.QueuedTargetId.Id == healer);
         Service.Configuration.OverwriteQueue = true;
         Check(Press(&active, true, ActionManager.UseActionMode.None, true, out queued) && queued == boss && active.QueuedTargetId.Id == boss);
     }

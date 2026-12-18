@@ -28,7 +28,7 @@ internal static class PveIntentRouting
     {
         string current = $"{Player.Object?.GameObjectId}:{Options.Job}:{Player.Level}:{InPvP()}:{Player.IsDead}:{Svc.ClientState.TerritoryType}";
         if (current == context) return;
-        context = current; choice.Reset(); pending = default;
+        context = current; choice.Reset(); pending = default; combinedPreview = default;
     }
     internal static IDisposable Enter(uint input, bool syncedSingle = false)
     {
@@ -69,6 +69,14 @@ internal static class PveIntentRouting
         : active && input == FullRotation
         ? type == (area ? CustomActionType.AoEDPS : CustomActionType.SingleTargetDPS) : null;
     internal static bool? CaptureMode(uint input) => input == FullRotation && !InPvP() ? previewArea : null;
+    private static (uint Action, bool Area, long At) combinedPreview;
+    internal static void RecordResult(uint input, uint result)
+    {
+        if (input == FullRotation && active) combinedPreview = (result, area, Environment.TickCount64);
+    }
+    internal static bool? ReplayMode(uint input, uint action, long since, long now) =>
+        input == FullRotation && combinedPreview.Action == action && combinedPreview.At >= since &&
+        now - combinedPreview.At is >= 0 and < 500 ? combinedPreview.Area : null;
     internal static void SubmitMode(bool? mode, uint action)
     {
         if (mode is not { } selected) return;

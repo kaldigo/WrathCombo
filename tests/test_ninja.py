@@ -38,6 +38,8 @@ namespace WrathCombo.Engine {
   static void Context(){}
   internal const uint FullRotation=1000016;
   internal static bool previewArea;
+  static bool active=>true;
+  static bool area=>previewArea;
   internal static AdaptiveDamage choice=new();
   static (uint Action,bool Area,long At) pending;
   ROUTING
@@ -64,6 +66,7 @@ internal partial class NIN {
  CASTING
  static void Dispatch(uint input,uint dispatchedAction,bool submitted=true,bool matchingQueue=false,uint previousQueue=0){
   bool trackedPress=true;
+  var selectionPress=new { SentAction=submitted?dispatchedAction:0u };
   var actionManager=new Queue(dispatchedAction);
   var mudra=CaptureMudra(input,dispatchedAction);
   var adaptiveMode=PveIntentRouting.CaptureMode(input);
@@ -168,6 +171,7 @@ internal partial class NIN {
   const uint input=PveIntentRouting.FullRotation;
   PveIntentRouting.choice.Confirm(true);
   PveIntentRouting.previewArea=false;
+  var queuedMode=PveIntentRouting.CaptureMode(input);
   Dispatch(input,Select(st,input,6),!queued,queued);
   PveIntentRouting.previewArea=true;
   Dispatch(input,Select(st,input,3),false,queued,Ten);
@@ -176,6 +180,7 @@ internal partial class NIN {
   Check(Select(aoe,2254,2)==ChiCombo,"status before effect");
   Check(st.CurrentMudra==MudraCasting.MudraState.None,"preview committed");
   ConfirmTestingMudra(TenCombo);
+  if(queued) PveIntentRouting.SubmitMode(queuedMode,TenCombo);
   PveIntentRouting.Confirm(TenCombo);
   Check(!PveIntentRouting.choice.Select(true,9,3,true),"rejected retry replaced ST mode");
   Check(Select(aoe,2254,2)==ChiCombo,"lost Ten");

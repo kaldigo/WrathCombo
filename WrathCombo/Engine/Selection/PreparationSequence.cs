@@ -12,7 +12,7 @@ internal sealed record SelectionDecision(uint Action, uint PlannedGcd, ulong Rec
 // Only submitted actions enter this list. An attempted press is local to the native hook.
 internal sealed class PreparationSequence
 {
-    private readonly System.Collections.Generic.List<(SelectionDecision Decision, ushort Source, bool Queued)> pending = new(4);
+    private readonly System.Collections.Generic.List<(SelectionDecision Decision, ushort Source)> pending = new(4);
     private SelectionDecision? accepted;
     internal SelectionDecision? Current(long now, long generation) =>
         accepted is { } d && d.Generation == generation && now - d.ObservedAt is >= 0 and < 10000 ? d : null;
@@ -26,32 +26,64 @@ internal sealed class PreparationSequence
         if (pending.Count != 0) pending.RemoveAt(pending.Count - 1);
     }
 
-    internal bool HasPendingPrevention => pending.Exists(p => p.Decision.PreventionEvent != 0);
-
-    internal void QueueSent(uint action, ushort source)
+    // A reservation is not a send. Keep the one native slot separate from
+    // requests already on the wire, which may still receive effects.
+    internal sealed record Reservation(uint Input, uint Slot, uint Action, long At, long Generation,
+        SelectionDecision? Decision, bool? Area);
+    internal Reservation? Queued { get; private set; }
+    internal void ExpireQueue(long now, long generation)
     {
-        for (int i = pending.Count - 1; i >= 0; --i)
-            if (pending[i] is { Queued: true } entry && entry.Decision.Action == action)
-            {
-                pending[i] = (entry.Decision, source, false);
-                return;
-            }
+        if (Queued is { } q && (q.Generation != generation || now - q.At is < 0 or >= 3000))
+            Queued = null;
+    }
+    internal bool HasPendingPrevention => Queued?.Decision?.PreventionEvent > 0 ||
+        pending.Exists(p => p.Decision.PreventionEvent != 0);
+
+    private static bool Tracks(SelectionDecision? d) =>
+        d != null && (d.Preparation != 0 || d.CompletionAction != 0 || d.PreventionEvent != 0);
+
+    internal Reservation? Replay(uint slot, uint action, long now, long generation,
+        SelectionDecision? preview, bool? area)
+    {
+        if (Queued is not { } q || q.Slot != slot || q.Generation != generation ||
+            now - q.At is < 0 or >= 3000) return null;
+        // Unchanged preparation keeps the original patient, even if the UI
+        // now suggests that same preparation for a different follow-up.
+        if (q.Action == action) return q;
+
+        // Only a fresh decision for this input after reservation can describe
+        // a substitution. Never transfer the displaced action's recipient.
+        bool fresh = preview != null && preview.Action == action && preview.Generation == generation &&
+            preview.ObservedAt >= q.At && now - preview.ObservedAt is >= 0 and < 500;
+        return q with { Action = action, Decision = fresh && (Tracks(preview) || q.Decision != null) ? preview : null,
+            Area = area };
+    }
+
+    internal bool QueueSent(Reservation? replay, uint action, ushort source, long now, long generation)
+    {
+        if (action == 0) return false; // A rejected retry may leave the slot intact.
+        var slot = Queued;
+        Queued = null;
+        if (slot == null || replay == null || replay.Slot != slot.Slot || replay.At != slot.At ||
+            replay.Input != slot.Input || replay.Action != action || replay.Generation != generation ||
+            now - replay.At is < 0 or >= 3000) return false;
+        Submit(replay.Decision, action, now, generation, source, true, false);
+        return true;
     }
 
     internal void Submit(SelectionDecision? decision, uint dispatched, long now, long generation, ushort source,
-        bool sent, bool newlyQueued)
+        bool sent, bool newlyQueued, uint input = 0, uint slot = 0, bool? area = null)
     {
-        if (newlyQueued) pending.RemoveAll(static entry => entry.Queued);
-        if ((!sent && !newlyQueued) || decision is null || decision.Action != dispatched ||
-            decision.Generation != generation || now - decision.ObservedAt is < 0 or >= 3000 ||
-            decision.Preparation == 0 && decision.CompletionAction == 0 && decision.PreventionEvent == 0) return;
-        // There is only one native queue slot. A repeat of the same queued
-        // preparation must not change the intended recipient.
-        if (source == 0 && pending.Count > 0 && pending[^1] is { Source: 0 } last &&
-            last.Decision.Action == dispatched && last.Decision.Generation == generation &&
-            now - last.Decision.ObservedAt is >= 0 and < 3000) return;
+        if (decision != null && (decision.Action != dispatched || decision.Generation != generation ||
+            now - decision.ObservedAt is < 0 or >= 3000 || !Tracks(decision))) decision = null;
+        if (newlyQueued)
+        {
+            Queued = new(input, slot, dispatched, now, generation, decision, area);
+            return;
+        }
+        if (!sent || decision == null) return;
         if (pending.Count == 8) pending.RemoveAt(0);
-        pending.Add((decision with { ObservedAt = now }, source, newlyQueued && source == 0));
+        pending.Add((decision with { ObservedAt = now }, source));
     }
 
     internal SelectionDecision? Confirm(uint action, long now, long generation, bool consumesPreparation,
@@ -94,6 +126,7 @@ internal sealed class PreparationSequence
 
     internal void Interrupt(uint action)
     {
+        if (Queued?.Action == action) Queued = null;
         for (int i = pending.Count - 1; i >= 0; --i)
             if (pending[i].Decision.Action == action) { pending.RemoveAt(i); break; }
     }
@@ -102,5 +135,5 @@ internal sealed class PreparationSequence
     { Action = decision.CompletionAction, PlannedGcd = decision.CompletionAction, Preparation = 0, CompletionAction = 0,
         ObservedAt = now, Reason = "Complete confirmed preparation on the retained recipient" };
     internal void CancelAccepted() => accepted = null;
-    internal void Reset() { pending.Clear(); accepted = null; }
+    internal void Reset() { pending.Clear(); Queued = null; accepted = null; }
 }
