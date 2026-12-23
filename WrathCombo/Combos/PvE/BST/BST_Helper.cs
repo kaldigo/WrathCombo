@@ -482,7 +482,9 @@ internal partial class BST
         var mirageRow = Svc.Data.GetExcelSheet<PetMirage>().FirstOrDefault(x => x.ModelChara.Value.Model == modelId && x.ModelChara.Value.Base == baseval).RowId;
         var petRow = Svc.Data.GetExcelSheet<Pet>().FirstOrDefault(x => x.AllowedPetMirage[0].RowId == mirageRow);
 
-        return petRow.Unknown18;
+        // The experimental sheet renamed this column to XBMPet. The standard
+        // Pet sheet exposes the same byte on both supported API 15 builds.
+        return petRow.RowId == 0 ? 0u : Svc.Data.GetExcelSheet<Lumina.Excel.Sheets.Pet>().GetRow(petRow.RowId).Unknown18;
     }
 
     public static uint GetPetIdFromModel(IBattleChara? tar)
