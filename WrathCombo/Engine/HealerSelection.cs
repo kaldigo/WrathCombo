@@ -72,7 +72,7 @@ internal static partial class HealerSelection
             RaisePriority(input, damageInput && ExperimentalSelection.IncludeRaise, ExperimentalSelection.IncludeCleanse,
                 mayHeal, !damageInput || ExperimentalSelection.EffectiveHealingGcds) is { } priority)
         { action = priority.Action; return true; }
-        if (mayHeal && UrgentRecovery(input, !damageInput || ExperimentalSelection.EffectiveHealingGcds) is { } urgent)
+        if (mayHeal && UrgentRecovery(input, !damageInput || ExperimentalSelection.EffectiveHealingGcds, damageInput) is { } urgent)
         { action = urgent.Action; return true; }
         if (damageInput && SelectionRuntime.Commitment?.PlannedGcd == RaiseSpell && Continuation(input) is { } raising)
         { action = raising.Action; return true; }
@@ -193,11 +193,11 @@ internal static partial class HealerSelection
         return selected.Recipient is { } targetId ? RecoveryFor(input, targetId, false, gcds, explicitHeal) : null;
     }
 
-    private static unsafe SelectionDecision? RecoveryFor(uint input, ulong targetId, bool area, bool gcds, bool explicitHeal, bool urgent = false)
+    private static unsafe SelectionDecision? RecoveryFor(uint input, ulong targetId, bool area, bool gcds, bool explicitHeal, bool urgent = false, float? projected = null)
     {
         var target = Svc.Objects.SearchById(targetId);
         float hp = area ? (SelectionRuntime.Automatic || !explicitHeal ? HealerPartyNeeds.Current.Health : GetPartyAvgHPPercent())
-            : GetTargetHPPercent(target, forceUsePending: true);
+            : projected ?? GetTargetHPPercent(target, forceUsePending: true);
         if (!urgent && (SelectionRuntime.Automatic || !explicitHeal) && SimpleRecoveryEnabled(area) && target is IBattleChara simpleTarget)
             return SimpleRecovery(input, simpleTarget, area, gcds, hp);
         var priorities = Job switch

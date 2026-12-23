@@ -10,6 +10,8 @@ class AllySelectionSafetyTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1] / "WrathCombo"
         source = (root / "Engine/SelectionRuntime.cs").read_text()
         adapter = source[source.index("    internal static bool AllySelectionAvailable"):source.rfind("}")]
+        urgency = (root / "Engine/HealerSelection.Urgency.cs").read_text()
+        patient = urgency[urgency.index("    internal static TargetDecision EmergencyPatient"):urgency.index("    private static float EmergencyHorizon")]
         program = r'''
 using System;
 using System.Collections.Generic;
@@ -81,6 +83,21 @@ class Replay {
     static bool InActionRange(uint action,IBattleChara actor)=>actor.InRange;
     static float GetTargetHPPercent(IBattleChara actor)=>actor.Health*100;
 ADAPTER
+    static class StatusCache {
+        internal static int DoNotHealStatuses;
+        internal static IBattleChara? Blocked;
+        internal static bool HasStatusInCacheList(int _, IBattleChara actor) => actor==Blocked;
+    }
+    static class SelectionRuntime {
+        internal static bool Automatic => automatic;
+        internal static TargetDecision SelectAlly(uint spell, Func<IBattleChara,bool> eligible, Func<TargetSelectionInput,TargetDecision,TargetDecision>? triage=null) =>
+            Replay.SelectAlly(spell, eligible: eligible, triage: triage);
+        internal static TargetDecision SelectAlly(uint spell) => Replay.SelectAlly(spell);
+    }
+    static EmergencyTriage risk = new();
+    static TargetDecision ChooseEmergency(TargetSelectionInput input, TargetDecision selected) =>
+        risk.Choose(input, selected, 4000, 2.5f, _ => false);
+PATIENT
     static void Check(bool yes,string reason){if(!yes)throw new Exception(reason);}
     static IPlayerCharacter Add(int index,float health=1) {
         var a=new IPlayerCharacter {ObjectIndex=index,Address=100+index,GameObjectId=(ulong)index+1,Health=health};
@@ -152,13 +169,35 @@ ADAPTER
         Check(SelectAlly(1).Recipient==tank.GameObjectId,"PvP party heal changed");
         Pvp=false;other.Friendly=true;
         Check(SelectAlly(1).Recipient==tank.GameObjectId,"Selection failed to resume after transition");
+        foreach(uint spell in new uint[]{135,190,3610,24284}) { // Cure II, Physick, Benefic II, Diagnosis
+            automatic=false;
+            tank.Health=.273f;other.Health=.54f;
+            SimpleTarget.HardTarget=other;
+            Check(EmergencyPatient(spell,false).Recipient==other.GameObjectId,"Manual heal changed");
+            Check(EmergencyPatient(spell,true).Recipient==tank.GameObjectId,"Rotation missed tank");
+            StatusCache.Blocked=tank;
+            Check(EmergencyPatient(spell,true).Recipient==other.GameObjectId,"Do-not-heal target took priority");
+            StatusCache.Blocked=null;
+            automatic=true;
+            Check(EmergencyPatient(spell,false).Recipient==tank.GameObjectId,"Automatic heal missed tank");
+            automatic=false;
+            SimpleTarget.HardTarget=null; SimpleTarget.UIMouseOverTarget=other;
+            Check(EmergencyPatient(spell,false).Recipient==other.GameObjectId,"Manual mouseover changed");
+            other.Health=.28f;
+            Check(EmergencyPatient(spell,true).Recipient==other.GameObjectId,"Urgent deliberate patient lost");
+            risk.Observe(tank.GameObjectId,80,1800);risk.Observe(tank.GameObjectId,52,2700);risk.Observe(tank.GameObjectId,27.3f,4000);
+            Check(EmergencyPatient(spell,true).Recipient==tank.GameObjectId,"Lethal projection missed");
+            Check(EmergencyPatient(spell,false).Recipient==other.GameObjectId,"Lethal prediction stole manual heal");
+            SimpleTarget.UIMouseOverTarget=null;
+            risk.Reset();
+        }
     }
 }
-'''.replace("ADAPTER", adapter)
+'''.replace("ADAPTER", adapter).replace("PATIENT",patient)
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)
             (path / "Program.cs").write_text(program)
-            for name in ("TargetSelection.cs", "TargetOrder.cs"):
+            for name in ("TargetSelection.cs", "TargetOrder.cs", "EmergencyTriage.cs", "HealthTrend.cs"):
                 (path / name).write_bytes((root / "Engine/Selection" / name).read_bytes())
             (path / "Replay.csproj").write_text('<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><AllowUnsafeBlocks>true</AllowUnsafeBlocks></PropertyGroup></Project>')
             subprocess.run(["dotnet", "run", "--project", str(path / "Replay.csproj")], check=True, timeout=120)

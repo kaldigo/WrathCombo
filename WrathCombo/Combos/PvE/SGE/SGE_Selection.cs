@@ -16,17 +16,13 @@ namespace WrathCombo.Combos.PvE;
 
 internal partial class SGE
 {
-    internal static SelectionDecision? UrgentRecovery(uint input, bool gcds)
+    internal static SelectionDecision? UrgentRecovery(uint input, bool gcds, bool rotation = false)
     {
         if (!ExperimentalSelection.ActiveSage || RotationBehaviour.Support == false) return null;
-        var buster = EncounterDamage.Tankbuster();
-        ulong? priorityRecipient = buster.Recipient != 0 && buster.Seconds is >= 0 and <= 4 ? buster.Recipient : null;
-        var selected = SelectionRuntime.SelectAlly(Diagnosis);
-        if (priorityRecipient != null && (selected.Recipient is not { } urgentRecipient ||
-            Svc.Objects.SearchById(urgentRecipient) is not { } urgentActor || GetTargetHPPercent(urgentActor, forceUsePending: true) > 35))
-            selected = SelectionRuntime.SelectAlly(Diagnosis, priorityRecipient);
-        if (selected.Recipient is not { } recipient || Svc.Objects.SearchById(recipient) is not { } target ||
-            !HealerSelection.UrgentHealth(GetTargetHPPercent(target, forceUsePending: true), recipient)) return null;
+        var selected = HealerSelection.EmergencyPatient(Diagnosis, rotation);
+        if (selected.Recipient is not { } recipient || Svc.Objects.SearchById(recipient) is not { } target) return null;
+        float health = selected.EmergencyHealth ?? GetTargetHPPercent(target, forceUsePending: true);
+        if (!HealerSelection.UrgentHealth(health, recipient)) return null;
         if (IsEnabled(Preset.SGE_ST_Simple_Heal) || IsEnabled(Preset.SGE_ST_Simple_DPS))
             foreach (uint spell in new[] { Taurochole, Druochole, Pepsis })
             {
@@ -40,7 +36,7 @@ internal partial class SGE
         {
             int index = Config.SGE_ST_Heals_Priority.IndexOf(priority);
             if (!TrySTHealOption(index, target, out uint spell, out int threshold) ||
-                spell is not (Taurochole or Druochole or Pepsis) || GetTargetHPPercent(target) > threshold ||
+                spell is not (Taurochole or Druochole or Pepsis) || health > threshold ||
                 !ActionRoutes.Allowed(spell) || !TryHealingRecipient(spell, recipient, out var actual) || !ActionReadyForTarget(spell, actual)) continue;
             var decision = new SelectionDecision(spell, 0, actual, 0, "Urgent recovery preempts nonurgent preparation", Environment.TickCount64, SelectionRuntime.Generation);
             SelectionRuntime.Publish(input, decision);
@@ -71,13 +67,14 @@ internal partial class SGE
 
     internal static SelectionDecision? AutomaticPrevention(bool raidwide, bool tankbuster, uint control = 0, bool gcds = true)
     {
-        if (!ExperimentalSelection.ActiveSage || !ExperimentalSelection.PreventiveHealing) return null;
+        if (!ExperimentalSelection.ActiveSage) return null;
         uint input = control == 0 ? All.AoeHeals : control;
         var pending = SelectionRuntime.Commitment;
         if (control == 0 && pending?.PlannedGcd == EukrasianDiagnosis) input = All.SingleTargetHeals;
         SelectionRuntime.BeginPreview(input);
         using var route = control == 0 ? new ActionRouteContext(ActionRoutes.For(input)) : null;
         if (UrgentRecovery(input, gcds) is { } urgent) return urgent;
+        if (!ExperimentalSelection.PreventiveHealing) return null;
         if (pending is not null)
         {
             uint continuation = input;
@@ -177,7 +174,7 @@ internal partial class SGE
         bool aoeDamage = preset is Preset.SGE_AoE_Advanced_DPS or Preset.SGE_AoE_Simple_DPS && CustomActionHelper.OneButtonRotationChecker(input, CustomActionType.AoEDPS, Dyskrasia, Dyskrasia2);
         if (!stHeal && !aoeHeal && !stDamage && !aoeDamage) return false;
         if ((!stDamage && !aoeDamage || ExperimentalSelection.EffectiveHealing) &&
-            UrgentRecovery(input, !stDamage && !aoeDamage || ExperimentalSelection.EffectiveHealingGcds) is { } urgent)
+            UrgentRecovery(input, !stDamage && !aoeDamage || ExperimentalSelection.EffectiveHealingGcds, stDamage || aoeDamage) is { } urgent)
         { action = urgent.Action; return true; }
         if (ExperimentalContinuation(ref action)) return true;
         bool damage = stDamage || aoeDamage;

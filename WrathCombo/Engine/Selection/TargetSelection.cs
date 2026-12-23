@@ -16,6 +16,7 @@ internal sealed record TargetSelectionInput(Vector3 Caster, float CasterRadius, 
     ImmutableArray<TargetActor> Candidates, ImmutableArray<TargetActor> Affected, ImmutableArray<TargetOverride> Overrides);
 internal sealed record TargetDecision(ulong? Recipient, ImmutableArray<ulong> Affected, TargetSource Source, string Reason)
 {
+    public float? EmergencyHealth { get; init; }
     internal static TargetDecision None(string reason, TargetSource source = TargetSource.Automatic) => new(null, [], source, reason);
 }
 

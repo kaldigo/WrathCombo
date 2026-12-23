@@ -9,8 +9,57 @@ static class Checks
         if (!condition) throw new Exception(scenario);
     }
 
+    static void EmergencyHealing()
+    {
+        var policy = new EmergencyTriage();
+        float horizon = EmergencyTriage.Horizon(1.933f, 0, 0, 0);
+        TargetDecision Decide(float ally, float tank, TargetSource source = TargetSource.Selected,
+            bool valid = true, bool automatic = true, bool forecast = true, long time = 4000,
+            bool buster = false, bool inParty = true, float range = 8.6f)
+        {
+            TargetActor friend = new(1, default, .5f, true, true, ally / 100);
+            TargetActor victim = new(2, new(range,0,0), .5f, valid, inParty, tank / 100);
+            TargetSelectionInput input = new(default, .5f, new(30,0),
+                new(automatic, false, false, true, false), [friend, victim], [friend, victim], [new(source, 1)]);
+            var normal = TargetSelection.Select(input);
+            That(normal.Recipient == 1, "Ordinary manual recipient preserved");
+            return policy.Choose(input, normal, time, forecast ? horizon : 0, id => buster && id == 2);
+        }
+
+        That(Decide(54,27.3f).Recipient == 2, "Critical tank precedes routine group heal");
+        That(Decide(54,27.3f).EmergencyHealth > 20, "No early Benediction on stable HP");
+        That(Decide(54,54).Recipient == 1, "Routine targeted healing");
+        That(Decide(54,54,buster:true).Recipient == 2, "Imminent tankbuster");
+        That(Decide(54,12,valid:false).Recipient == 1 && Decide(54,12,range:42).Recipient == 1, "Invalid and distant patients");
+        That(Decide(54,0).Recipient == 1 && Decide(54,12,inParty:false).Recipient == 1, "Dead or unrelated patient");
+        That(Decide(54,12,automatic:false).Recipient == 1, "Respect disabled automatic targeting");
+        policy.Observe(2, 53, 1200);
+        policy.Observe(2, 27.3f, 2400);
+        That(Decide(54,27.3f,time:2400).EmergencyHealth > 20, "A single hit is not ongoing damage");
+        policy.Reset();
+        // Level 56 pull. Reaper selected, tank lost health across several hits.
+        policy.Observe(2, 53, 1200);
+        policy.Observe(2, 45, 2200);
+        policy.Observe(2, 45.3f, 3000);
+        policy.Observe(2, 27.3f, 4000);
+        var pull = Decide(54,27.3f);
+        That(pull.Recipient == 2 && pull.EmergencyHealth is > 0 and <= 20, "Tank crosses configured Benediction threshold");
+        That(Decide(54,27.3f,forecast:false).EmergencyHealth > 20, "Forecast opt-out preserves current thresholds");
+        That(Decide(54,85).Recipient == 1, "Acknowledged heal prevents duplicate emergency");
+        That(Decide(54,27.3f,time:6000).EmergencyHealth > 20, "Stale damage expires");
+        foreach (var source in new[]{TargetSource.Selected,TargetSource.Focus,TargetSource.PartyMouseover,TargetSource.WorldMouseover})
+        {
+            That(Decide(30,27.3f,source).Recipient == 1, "Urgent deliberate ally wins");
+            That(Decide(30,14,source).Recipient == 2, "Lethal risk beats nonlethal urgent selection");
+        }
+        policy.Observe(2,75,4200);
+        That(Decide(54,27,time:4200).EmergencyHealth > 20, "Recovery resets losses");
+        That(EmergencyTriage.Horizon(2.5f,2,3,1) == 4, "Bounded wait including cast lock");
+    }
+
     static void Main()
     {
+        EmergencyHealing();
         // Cancellation clears native activity, not necessarily the last group's
         // fields. The inactive values must never impose a synthetic GCD wait.
         That(ActionReadiness.Remaining(false, 2.5f, .4f) == 0, "stale inactive interrupted recast");

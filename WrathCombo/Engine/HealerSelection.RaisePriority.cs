@@ -20,7 +20,7 @@ internal static partial class HealerSelection
     private static bool ImmediateDanger(IBattleChara ally)
     {
         float hp = GetTargetHPPercent(ally, forceUsePending: true);
-        return hp < 80 && RaiseEmergency(hp,
+        return ProjectedLethal(ally.GameObjectId, hp) || hp < 80 && RaiseEmergency(hp,
             hp <= 35 ? EncounterForecast.Earliest(BossForecastProvider.Raidwide, ObservedRaidwide().Seconds) : null,
             EncounterDamage.Tankbuster(ally.GameObjectId).Seconds);
     }
@@ -56,7 +56,7 @@ internal static partial class HealerSelection
             return esuna;
 
         if (healing && party.Any(m => m.BattleChara is { IsDead: false } a && ImmediateDanger(a)) &&
-            UrgentRecovery(input, gcds) is { } save) return save;
+            UrgentRecovery(input, gcds, rotation: startTank) is { } save) return save;
         if (pending != null) return Continuation(input);
 
         if (SelectionRuntime.SelectAlly(RaiseSpell, eligible: a => a.Role == CombatRole.Tank && a.IsInParty())

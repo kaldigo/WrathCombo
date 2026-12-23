@@ -93,7 +93,7 @@ class SGE {
   public static List<int> SGE_AoE_Heals_Priority=new(),SGE_ST_Heals_Priority=new();
   public static bool SGE_ST_Adv_Heal_IncludeShields=false;public static int SGE_ST_Adv_Heal_Esuna=40;
  }
- static SelectionDecision? UrgentRecovery(uint i,bool gcds)=>Emergency&&Support?new(999):null;
+ static SelectionDecision? UrgentRecovery(uint i,bool gcds,bool rotation=false)=>Emergency&&Support?new(999):null;
  static bool ExperimentalContinuation(ref uint a)=>false;
  static SelectionDecision? AutomaticPrevention(bool a,bool b,uint input,bool gcds)=>null;
  static bool TryTestingUtility(ref uint a,bool area)=>false;

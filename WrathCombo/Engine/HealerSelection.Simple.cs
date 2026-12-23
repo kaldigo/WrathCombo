@@ -73,10 +73,10 @@ internal static partial class HealerSelection
         return null;
     }
 
-    private static IEnumerable<SimpleCandidate> SimpleCandidates(bool area, IBattleChara target)
+    private static IEnumerable<SimpleCandidate> SimpleCandidates(bool area, IBattleChara target, float? projected = null)
     {
         ulong ally = target.GameObjectId;
-        float hp = GetTargetHPPercent(target, forceUsePending: true), partyHp = GetPartyAvgHPPercent();
+        float hp = projected ?? GetTargetHPPercent(target, forceUsePending: true), partyHp = GetPartyAvgHPPercent();
         bool tank = target.Role is CombatRole.Tank && target.IsInParty() || !IsInParty();
         var window = ExperimentalSelection.PreventiveHealing ? SelectionRuntime.Prevention.Available("raidwide") : null;
         bool incoming = window is not null && GroupDamageIncoming();

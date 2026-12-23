@@ -160,6 +160,7 @@ internal static class SelectionRuntime
     {
         if (!ExperimentalSelection.ActiveHealer && !ExperimentalSelection.ActivePreparedAction && !ExperimentalSelection.ActiveDrg && !ExperimentalSelection.ActiveTargets) return;
         UpdateContext();
+        HealerSelection.ObservePartyHealth();
         sequence.ExpireQueue(Environment.TickCount64, Generation);
         PendingHealth.Tick(Environment.TickCount64);
         if (encounterGeneration != BossForecastProvider.Generation)
@@ -566,7 +567,8 @@ internal static class SelectionRuntime
             verifiedHealingGuest || TargetIsFriendly(actor) ? actor : null;
     }
 
-    internal static unsafe TargetDecision SelectAlly(uint action, ulong? explicitRecipient = null, Func<IBattleChara, bool>? eligible = null)
+    internal static unsafe TargetDecision SelectAlly(uint action, ulong? explicitRecipient = null, Func<IBattleChara, bool>? eligible = null,
+        Func<TargetSelectionInput, TargetDecision, TargetDecision>? triage = null)
     {
         if (!AllySelectionAvailable || CurrentFriendlyActor(Player.Object) is not { } self)
             return TargetDecision.None("Ally selection unavailable during player or area transition");
@@ -595,6 +597,7 @@ internal static class SelectionRuntime
             new(ExperimentalSelection.AutomaticAllies, ExperimentalSelection.Fallback, false, true, false), snapshot, snapshot,
             TargetOrder.Apply(requested, ExperimentalSelection.AllyOverrideOrder).ToImmutableArray());
         var result = TargetSelection.Select(input);
+        if (triage != null) result = triage(input, result);
         if (result.Recipient == null && result.Source == TargetSource.Automatic && explicitRecipient == null &&
             ExperimentalSelection.AutomaticAllies && IncomingRaise.IsRaise(action) && SimpleTarget.Stack.NearbyRaiseTarget(action) is { } nearby &&
             (eligible?.Invoke(nearby) ?? true))

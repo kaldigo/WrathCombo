@@ -67,7 +67,9 @@ class Replay {
        (action==Role.Esuna ? !a.IsDead : Replay.eligible && a.IsDead))?.GameObjectId);
  }
  static SelectionDecision Ready(uint i,uint a,ulong id,string reason)=>new(a,a,id);
- static SelectionDecision UrgentRecovery(uint i,bool gcds)=>new(99,99,2);
+ static bool lethal;
+ static bool ProjectedLethal(ulong id,float hp)=>lethal;
+ static SelectionDecision UrgentRecovery(uint i,bool gcds,bool rotation=false)=>new(99,99,2);
  static SelectionDecision Continuation(uint i)=>new(RaiseSpell,RaiseSpell,1);
  static SelectionDecision RaiseOnRecipient(uint i,ulong id)=>new(swift?7561u:RaiseSpell,RaiseSpell,id);
  static void Check(bool value){if(!value)throw new Exception("Job "+Job+" check "+count);count++;}
@@ -80,6 +82,9 @@ class Replay {
    healer.hp=30;
    Check(RaisePriority(5,false,true,true,true)==new SelectionDecision(spell,spell,1));
    Check(RunRaisePriority(false,false,true,true) && SelectionRuntime.sent?.Action==spell);
+   lethal=true;
+   Check(RaisePriority(5,false,true,true,true)?.Action==99);
+   lethal=false;
    healer.hp=4;
    Check(RaisePriority(5,false,true,true,true)?.Action==99);
    healer.hp=30;
