@@ -1,6 +1,4 @@
 ﻿using ECommons.DalamudServices;
-using ECommons.ExcelServices;
-using ECommons.GameHelpers;
 using System.Linq;
 using static WrathCombo.CustomComboNS.Functions.CustomComboFunctions;
 using WrathCombo.Extensions;
@@ -41,13 +39,9 @@ namespace WrathCombo.Data.BattleData
                     break;
 
                 case 281: //Whorleater (Hard)
-                    _invincibleCheck = (_, targetID, targetStatuses) =>
-                    {
-                        if ((targetID is 2663 && Player.Job.IsPhysicalRangedDps() && targetStatuses.Contains(478)) ||
-                            (targetID is 2694 && (Player.Job.IsMagicalRangedDps() || Player.Job.IsHealer()) && targetStatuses.Contains(477)))
-                            return Invincible.True;
-                        return Invincible.CheckStatuses;
-                    };
+                case 359: //Whorleater (Extreme)
+                    // Both reflect effects are handled by BlocksRoleDamage.
+                    _invincibleCheck = (_, _, _) => Invincible.CheckStatuses;
                     break;
 
                 case 292: // Ifrit Hard
@@ -62,16 +56,6 @@ namespace WrathCombo.Data.BattleData
                     _invincibleCheck = (_, targetID, _) =>
                     {
                         if (targetID == 211 && Svc.Objects.Any(x => x.BaseId == 212 && !x.IsDead)) return Invincible.True;
-                        return Invincible.CheckStatuses;
-                    };
-                    break;
-
-                case 359: //Whorleater (Extreme)
-                    _invincibleCheck = (_, targetID, targetStatuses) =>
-                    {
-                        if (targetID is 2802 && Player.Job.IsPhysicalRangedDps() && targetStatuses.Contains(478) ||
-                            targetID is 2803 && (Player.Job.IsMagicalRangedDps() || Player.Job.IsHealer()) && targetStatuses.Contains(477))
-                            return Invincible.True;
                         return Invincible.CheckStatuses;
                     };
                     break;

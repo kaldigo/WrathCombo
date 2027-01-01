@@ -87,6 +87,9 @@ namespace WrathCombo.Data.BattleData
 
         public static Invincible IsInvincible(IBattleChara target, uint targetId, HashSet<uint> targetStatuses)
         {
+            if (BlocksRoleDamage(targetStatuses) && !Svc.ClientState.IsPvP && target.IsHostile())
+                return Invincible.True;
+
             return _invincibleCheck(target, targetId, targetStatuses);
         }
         #endregion

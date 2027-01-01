@@ -66,7 +66,7 @@ static class TestingApi { public static void RecordDecision(string name,object i
 namespace AutoRotation { static class AutoRotationController { public static class DPSTargeting { public static bool FightingParty(IBattleChara a,WrathPartyMember[] party)=>a.Engaged; } } }
 namespace AccordDiagnostics { enum TimedPath { TargetSelection,EnemySnapshot,ActionEligibility,LegacyTargetRanking } static class PerformanceTimings { public static IDisposable? Measure(TimedPath path)=>null; } }
 static class Runtime {
- static bool automatic=true; internal static bool HandlingPress=true;
+ internal static bool automatic=true; internal static bool HandlingPress=true;
  static EnemyEvaluation? enemyEvaluation;
 EVALUATION
 FIELDS
@@ -79,6 +79,7 @@ RESOLVER
  static bool InActionRange(uint action,IBattleChara a)=>true;
  static ImmutableArray<TargetOverride> EnemyOverrides(IBattleChara? selected)=>selected==null?[]:[new(TargetSource.Selected,selected.GameObjectId)];
  internal static TargetDecision Select(bool execution=true)=>SelectEnemy(1,execution:execution);
+ internal static TargetDecision Bound(ulong id)=>SelectEnemy(1,fixedRecipient:id);
  internal static IDisposable Scope(){var scope=new EnemyEvaluation(enemyEvaluation);enemyEvaluation=scope;return scope;}
 }
 enum DPSRotationMode { Manual,Automatic }
@@ -116,6 +117,36 @@ class Program {
   Fixture.Range=3;Fixture.Row.CanTargetSelf=false;Fixture.Row.CanTargetHostile=true;Fixture.Row.CastType=1;
   Fixture.NativeReads=0;
   Check(Runtime.Select().Recipient==2 && Fixture.NativeReads==2,"Distant candidates still trigger native eligibility");
+  var boss=new IBattleChara{GameObjectId=10,Position=new(3,0,0),IsInvincible=true};
+  var add=new IBattleChara{GameObjectId=11,Position=new(2,0,0)};
+  var idle=new IBattleChara{GameObjectId=12,Position=new(1,0,0),Engaged=false};
+  Svc.Objects.Actors=[boss,add,idle];SimpleTarget.HardTarget=boss;
+  ExperimentalSelection.AutomaticEnemies=false;
+  foreach(bool auto in new[]{false,true}){
+   Runtime.automatic=auto;
+   Check(Runtime.Select().Recipient==11 && SimpleTarget.HardTarget==boss,"Immune selected boss should redirect damage only");
+   Check(Runtime.Bound(10).Recipient==null,"Moved a bound action");
+   Check(Runtime.Bound(11).Recipient==11,"Lost replacement during validation");
+   add.IsInvincible=true;
+   Check(Runtime.Select().Recipient==null,"Immune boss pulled an idle enemy");
+   add.IsInvincible=false;
+   Fixture.Row.CastType=2;
+   Check(Runtime.Select().Recipient==null,"Redirected AoE hit idle enemy");
+   Fixture.Row.CastType=1;
+   boss.IsInvincible=false;
+   Check(Runtime.Select().Recipient==10,"Did not restore selected boss");
+   boss.CanUse=false;
+   Check(Runtime.Select().Recipient==null,"Native refusal treated as immunity");
+   boss.CanUse=true;boss.Position=new(20,0,0);
+   Check(Runtime.Select().Recipient==null,"Distance treated as immunity");
+   boss.IsInvincible=true;
+   Check(Runtime.Select().Recipient==11,"Distant immune boss prevented redirection");
+   boss.Position=new(3,0,0);
+   Svc.ClientState.IsPvP=true;
+   Check(Runtime.Select().Recipient==null,"PvP override changed");
+   Svc.ClientState.IsPvP=false;
+  }
+  ExperimentalSelection.AutomaticEnemies=true;SimpleTarget.HardTarget=null;
   // Outside direct-target range but within the affected area: retain collateral safety.
   Svc.Objects.Actors=[new(){GameObjectId=1,Position=new(2,0,0)},new(){GameObjectId=2,Position=new(8,0,0),Engaged=false}];
   Fixture.Row.CastType=2;Fixture.Row.EffectRange=6;

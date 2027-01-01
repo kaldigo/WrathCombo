@@ -1,7 +1,5 @@
 ﻿using ECommons.DalamudServices;
-using ECommons.ExcelServices;
 using ECommons.GameFunctions;
-using ECommons.GameHelpers;
 using System.Linq;
 using WrathCombo.Extensions;
 using static WrathCombo.CustomComboNS.Functions.CustomComboFunctions;
@@ -18,13 +16,6 @@ namespace WrathCombo.Data.BattleData
                 case 508: // The Void Ark
                     _invincibleCheck = (_, targetID, targetStatuses) =>
                     {
-                        // Sawtooth 5103
-                        // Irminsul 5105
-                        if ((targetID is 5105 or 5103) &&
-                            ((Player.Job.IsPhysicalRangedDps() && targetStatuses.Contains(941)) ||
-                             (Player.Job.IsMagicalRangedDps() && targetStatuses.Contains(942))
-                            )
-                           ) return Invincible.True;
                         // Cuchulainn 5139, Checking one of the Stoneskins
                         if (targetID is 5139 && targetStatuses.Contains(152)) return Invincible.True;
                         return Invincible.False;

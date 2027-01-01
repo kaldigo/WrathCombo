@@ -479,17 +479,21 @@ internal static class SelectionRuntime
         if (selected is not null && !selected.IsHostile()) selected = null;
         var overrides = EnemyOverrides(selected);
         var enemies = EnemyActors(execution || HandlingPress);
+        bool redirectImmune = false;
         ImmutableArray<TargetActor> actors;
         using (AccordDiagnostics.PerformanceTimings.Measure(AccordDiagnostics.TimedPath.ActionEligibility))
         {
             actors = enemies.Select(enemy =>
             {
                 var a = enemy.Actor;
+                bool inRange = System.Numerics.Vector3.Distance(caster, enemy.Position) <= range + casterRadius + enemy.Radius;
+                bool checkSelected = !fixedRecipient.HasValue && selected?.GameObjectId == enemy.Id && !Svc.ClientState.IsPvP;
+                bool immune = (inRange || checkSelected) && a.IsInvincible;
+                if (checkSelected && immune) redirectImmune = true;
                 // Out-of-range actors still belong to the affected set for collateral
                 // safety; only their direct eligibility/native query is pruned.
                 return new TargetActor(enemy.Id, enemy.Position, enemy.Radius,
-                    System.Numerics.Vector3.Distance(caster, enemy.Position) <= range + casterRadius + enemy.Radius &&
-                    !a.IsInvincible && !Service.Configuration.IgnoredNPCs.ContainsKey(a.BaseId) &&
+                    inRange && !immune && !Service.Configuration.IgnoredNPCs.ContainsKey(a.BaseId) &&
                     (!validateDamage || !Svc.ClientState.IsPvP || PvpTargetEligibility.CanDamage(action, a)) &&
                     (centered ? (selfEligible ??= ActionManager.CanUseActionOnTarget(action, Player.GameObject)) :
                         ActionManager.CanUseActionOnTarget(action, a.GameObject()) && (!validateDamage || InActionRange(action, a))),
@@ -497,13 +501,18 @@ internal static class SelectionRuntime
             }).ToImmutableArray();
         }
         var shape = row.CastType switch { 2 => EffectShape.Circle, 3 => EffectShape.Cone, 4 => EffectShape.Line, 10 => EffectShape.Donut, _ => EffectShape.Single };
-        bool acquire = ExperimentalSelection.AutomaticEnemies || ExperimentalSelection.AcquireEnemy && selected is null;
+        // An immune hard target is still the player's selection. Skip only that
+        // actor for damage, including duplicate focus/mouseover references.
+        // Never move a recipient already bound to a proc, DoT or queued action.
+        if (redirectImmune)
+            overrides = overrides.RemoveAll(o => o.Id == selected!.GameObjectId);
+        bool acquire = redirectImmune || ExperimentalSelection.AutomaticEnemies || ExperimentalSelection.AcquireEnemy && selected is null;
         ImmutableArray<TargetOverride> requested = fixedRecipient is { } fixedId
             ? [new(TargetSource.Explicit, fixedId)] : overrides;
         var snapshot = new TargetSelectionInput(caster, casterRadius,
             new(range,
                 row.EffectRange, shape, centered, HalfAngle: MathF.PI / 3, Width: row.XAxisModifier > 0 ? row.XAxisModifier : 4, InnerRadius: shape == EffectShape.Donut ? row.XAxisModifier > 0 ? row.XAxisModifier : 8 : 0),
-            new(acquire, ExperimentalSelection.Fallback, shape != EffectShape.Single, false, true, AllowManualSplash: !automatic && !Svc.ClientState.IsPvP), actors, actors,
+            new(acquire, ExperimentalSelection.Fallback, shape != EffectShape.Single, false, true, AllowManualSplash: !automatic && !redirectImmune && !Svc.ClientState.IsPvP), actors, actors,
             requested);
         var result = PvpMatch.Ranking && !fixedRecipient.HasValue
             ? PvpMatch.Choose(snapshot, selected?.GameObjectId, action)
